@@ -3,8 +3,8 @@
 **Status:** Planned  
 **Sprint:** 15  
 **Version Target:** v0.15.0  
-**Theme:** Natural-language expedition drafting, authoritative server-side Google Places resolution, deterministic RidePlanner truth, resilient Gemini Interactions API integration, and explicit-approval trip creation  
-**Prerequisites:** Sprint 14.5 — Production Polish, Public Landing, Theme System & OAuth Hardening  
+**Theme:** Natural-language expedition drafting, authoritative server-side Google Places & Routes resolution, deterministic RidePlanner truth, resilient Gemini Interactions API integration, and explicit-approval trip creation  
+**Prerequisites:** [Sprint 14.5 — Production Polish, Public Landing, Theme System & OAuth Hardening](./Sprint14.5-Production-Polish-Public-Landing-OAuth-Hardening.md)  
 
 ---
 
@@ -17,17 +17,17 @@ Natural-Language Prompt
         ↓
 Backend AI Structured Generation (`ExpeditionDraft` v1)
         ↓
-Authoritative Server-Side Google Places Resolution & Domain Validation
+Authoritative Server-Side Google Places & Routes Resolution + Domain Validation
         ↓
 Interactive User Review, Manual Editing & Conversational Refinement
         ↓
 Explicit User Approval ("Approve & Create Expedition")
         ↓
-Full Server Re-Validation + Idempotent Atomic Persistence (`Trip`, `TripStop`, `Accommodation`, `TripBudget`, `Checklist`)
+Authoritative Location Verification + Route/Fuel Recomputation + Idempotent Atomic Persistence
 ```
 
 > **Core Architectural Principle:** **AI interprets intent; RidePlanner owns truth.**  
-> The AI model acts strictly as a stateless proposal generator. It never creates an approved `Trip`, never writes directly to PostgreSQL, and is never trusted for authoritative `PlaceId`s, coordinates, route distances, fuel costs, or domain invariants.
+> The AI model acts strictly as a stateless proposal generator. It never creates an approved `Trip`, never writes directly to PostgreSQL, and is never trusted for authoritative `PlaceId`s, addresses, coordinates, route distances, fuel costs, or domain invariants.
 
 ---
 
@@ -35,8 +35,8 @@ Full Server Re-Validation + Idempotent Atomic Persistence (`Trip`, `TripStop`, `
 
 ### 2.1 The Onboarding Friction Gap (Verified Baseline v0.14.5)
 Across Sprints 1–14.5, RidePlanner established a complete, multi-tenant road-trip cockpit:
-- **Public & Authenticated Entry:** Unauthenticated visitors land on [LandingPage.tsx](file:///d:/Coding/RidePlanner/frontend/src/shared/pages/LandingPage.tsx); authenticated riders manage trips from [HomePage.tsx](file:///d:/Coding/RidePlanner/frontend/src/shared/pages/HomePage.tsx) and [TripsPage.tsx](file:///d:/Coding/RidePlanner/frontend/src/features/trips/pages/TripsPage.tsx).
-- **Manual Creation:** Riders currently initialize trips via [CreateTripDialog.tsx](file:///d:/Coding/RidePlanner/frontend/src/features/trips/components/CreateTripDialog.tsx) or [CreateTripPage.tsx](file:///d:/Coding/RidePlanner/frontend/src/features/trips/pages/CreateTripPage.tsx) (`POST /api/trips`), then manually add stops, accommodations, budget estimates, fuel calculations, and checklist items inside [TripDetailsPage.tsx](file:///d:/Coding/RidePlanner/frontend/src/features/trips/pages/TripDetailsPage.tsx).
+- **Public & Authenticated Entry:** Unauthenticated visitors land on [LandingPage.tsx](../../frontend/src/shared/pages/LandingPage.tsx); authenticated riders manage trips from [HomePage.tsx](../../frontend/src/shared/pages/HomePage.tsx) and [TripsPage.tsx](../../frontend/src/features/trips/pages/TripsPage.tsx).
+- **Manual Creation:** Riders currently initialize trips via [CreateTripDialog.tsx](../../frontend/src/features/trips/components/CreateTripDialog.tsx) or [CreateTripPage.tsx](../../frontend/src/features/trips/pages/CreateTripPage.tsx) (`POST /api/trips`), then manually add stops, accommodations, budget estimates, fuel calculations, and checklist items inside [TripDetailsPage.tsx](../../frontend/src/features/trips/pages/TripDetailsPage.tsx).
 - **The Problem:** Real-user testing after Sprint 14.5 showed that while the post-creation cockpit is intuitive, starting from an empty form requires high upfront cognitive effort. Riders naturally want to describe an idea—*"5-day motorcycle trip from Delhi to Ladakh in June on a Himalayan 450, budget homestays, under ₹25,000"*—and start with a concrete, editable plan.
 
 ### 2.2 Empirical Insights from Prior Gemini Flash Experiments
@@ -56,13 +56,13 @@ To keep implementation boundaries unambiguous, the table below separates **verif
 | Capability Area | Existing Baseline (Verified in Repo v0.14.5) | Proposed Sprint 15 Addition |
 |---|---|---|
 | **AI / LLM Integration** | None. Zero AI interfaces, providers, prompts, or SDKs exist in `backend/` or `frontend/src/`. | Application abstraction (`IExpeditionDraftGenerator`) + Infrastructure `GeminiExpeditionDraftGenerator` using the Gemini Interactions API. |
-| **Trip Persistence** | `CreateTripCommandHandler` creates `Trip`, calls `InitializeBudget()` & `InitializeDefaultChecklist()`, and persists via `IUnitOfWork`. | `ApproveExpeditionDraftCommandHandler` re-validates untrusted client draft and atomically creates `Trip`, `TripStop`s, `Accommodation`s, `TripBudget`/`BudgetEstimate`s, and `Checklist`s. |
-| **Google Places & Routes** | Browser-only via Google Maps JS SDK (`placesService.ts`, `routeService.ts`) using referrer-restricted `VITE_GOOGLE_MAPS_API_KEY`. | Server-side `IPlaceResolutionService` (and optional `IRouteDistanceService` — see *Decisions to Validate*) using a separate API-restricted server key. Client `PlaceAutocomplete` reused to fix unresolved draft stops. |
-| **Fuel & Budget Math** | `TripBudget.CalculateFuelEstimate(routeDistanceKm, vehicleMileage, fuelPricePerLiter)` in Domain + `UserProfile` vehicle defaults. | Reuse `TripBudget.CalculateFuelEstimate` and `UserProfile` defaults for deterministic fuel context; keep AI suggestions strictly limited to non-fuel allocations. |
-| **Error Handling** | `ExceptionHandlingMiddleware` maps `NotFound` (404), `Conflict` (409), `Unauthorized` (401), `Validation` (400), `Domain` (400), and `500` to RFC 7807 `ProblemDetails`. | Add explicit mappings for Copilot/upstream failures: `422` (invalid AI schema), `429` (rate limit/quota), `503` (provider unavailable/disabled), `504` (timeout). |
-| **Rate Limiting** | `RateLimitingExtensions` defines IP-partitioned fixed-window policies for Auth endpoints only (`RateLimitPolicies`). | Add user-partitioned (`OwnerUserId`) fixed-window policies for `POST /api/copilot/drafts/generate` and `/refine`. |
-| **Frontend Transport** | `apiClient` in `frontend/src/api/axios.ts` enforces a global `15000ms` timeout and `normalizeApiError`. | Keep global `15000ms` timeout unchanged; pass per-request longer timeout overrides exclusively on Copilot endpoints. |
-| **Startup Validation** | `ProductionConfigurationValidator` fails fast on missing DB, JWT, Google OAuth, CORS, FrontendBaseUrl, and Email config. | AI & server Places config are **not** mandatory at startup; missing AI config disables Copilot gracefully with clear status/telemetry. |
+| **Trip Persistence** | `CreateTripCommandHandler` creates `Trip`, calls `InitializeBudget()` & `InitializeDefaultChecklist()`, and persists via `IUnitOfWork`. | `ApproveExpeditionDraftCommandHandler` re-validates untrusted client draft, verifies all locations against Google Places, recomputes route/fuel, and atomically creates `Trip`, `TripStop`s, `Accommodation`s, `TripBudget`/`BudgetEstimate`s, and `Checklist`s. |
+| **Google Places & Routes** | Browser-only via Google Maps JS SDK ([placesService.ts](../../frontend/src/shared/maps/services/placesService.ts), [routeService.ts](../../frontend/src/shared/maps/services/routeService.ts)) using referrer-restricted `VITE_GOOGLE_MAPS_API_KEY`. | Server-side `IPlaceResolutionService` and `IRouteDistanceService` using a separate **server-side API-restricted key** on the existing billing-linked GCP project. Client `PlaceAutocomplete` reused to fix ambiguous/unresolved draft stops. |
+| **Fuel & Budget Math** | `TripBudget.CalculateFuelEstimate(routeDistanceKm, vehicleMileage, fuelPricePerLiter)` in Domain + `UserProfile` vehicle defaults. | Reuse `TripBudget.CalculateFuelEstimate` and `UserProfile` defaults for deterministic fuel context; keep fuel explicitly pending when route distance is unavailable; keep AI suggestions strictly limited to non-fuel allocations. |
+| **Error Handling** | [ExceptionHandlingMiddleware.cs](../../backend/RidePlanner/RidePlanner.Api/Middleware/ExceptionHandlingMiddleware.cs) maps `NotFound` (404), `Conflict` (409), `Unauthorized` (401), `Validation` (400), `Domain` (400), and `500` to RFC 7807 `ProblemDetails`. | Add explicit mappings for Copilot/upstream failures: `422` (invalid AI schema / unverified locations), `429` (rate limit/quota), `503` (provider unavailable/disabled), `504` (timeout). |
+| **Rate Limiting** | [RateLimitingExtensions.cs](../../backend/RidePlanner/RidePlanner.Api/Common/RateLimitingExtensions.cs) defines IP-partitioned fixed-window policies for Auth endpoints only (`RateLimitPolicies`). | Add user-partitioned (`OwnerUserId`) fixed-window policies for `POST /api/copilot/drafts/generate` and `/refine`. |
+| **Frontend Transport** | `apiClient` in [axios.ts](../../frontend/src/api/axios.ts) enforces a global `15000ms` timeout and `normalizeApiError`. | Keep global `15000ms` timeout unchanged; pass per-request longer timeout overrides exclusively on Copilot endpoints. |
+| **Startup Validation** | [ProductionConfigurationValidator.cs](../../backend/RidePlanner/RidePlanner.Api/Common/ProductionConfigurationValidator.cs) fails fast on missing DB, JWT, Google OAuth, CORS, FrontendBaseUrl, and Email config. | AI & server Places/Routes config are **not** mandatory at startup; missing AI config disables Copilot gracefully with clear status/telemetry. |
 
 ---
 
@@ -76,36 +76,39 @@ To keep implementation boundaries unambiguous, the table below separates **verif
    - Drafts are generated by the backend and returned directly to the client; **no database draft table, distributed cache, or cryptographic draft signing** is introduced.
    - React state holds the active draft, backed by `sessionStorage` for refresh/failure recovery.
    - Refinement sends `{ currentDraft, instruction }`; approval sends the final user-edited `ExpeditionDraft`.
-   - The backend treats the submitted approval payload as **completely untrusted**: every field, bound, date, enum, relationship, and resolved place constraint is re-validated on the server, and approval is **idempotent**.
-3. **Server-Side Google Places Authority:**
+   - The backend treats the submitted approval payload as **completely untrusted**: every field, bound, date, enum, relationship, resolved location, route distance, and fuel field is re-validated or recomputed on the server, and approval is **idempotent**.
+3. **Server-Side Google Places Authority (Including Approval-Time Verification):**
    - AI outputs only intent fields for locations: `name`, `searchQuery`, `approximateLocation`, `category`, `notes`, and `dayNumber` / `sequence`.
-   - The backend resolves candidate locations via a separate **server-side API-restricted Google Places key**.
+   - The backend resolves candidate locations via a separate **server-side, API-restricted Google Maps key** on RidePlanner's existing billing-linked GCP project.
    - AI-supplied `PlaceId`s, formatted addresses, or coordinates (if ever emitted) are stripped/ignored—never persisted as authoritative.
-   - Ambiguous or unresolved places are explicitly flagged on the draft (`ResolutionStatus`), supporting partial resolution without discarding the rest of the trip.
+   - Ambiguous or unresolved places are explicitly flagged on the draft (`ResolutionStatus`), supporting partial failures during generation/refinement and interactive resolution in the review UI.
+   - **Approval-Time Verification:** Non-empty addresses and valid coordinate ranges alone are **insufficient**. Before persistence, `Approve` must verify every submitted stop location against authoritative Google Places data (re-resolving or verifying `PlaceId`, `FormattedAddress`, and coordinates server-side) and never trust client-submitted location fields.
 4. **RidePlanner-Owned Route Distance & Fuel Calculation:**
-   - Never trust AI-generated route distances or fuel costs.
-   - Deterministic fuel estimates are calculated solely by RidePlanner (`TripBudget.CalculateFuelEstimate`) using authoritative route distance + rider vehicle efficiency (`UserProfile.DefaultFuelEfficiencyKmPerLitre` or user-supplied mileage) + fuel price.
-   - AI may suggest non-fuel budget allocations (`Accommodation`, `Food`, `TollsAndPermits`, `Miscellaneous`), kept structurally separate from the deterministic fuel line item.
-5. **AI Is Optional & Non-Blocking:**
-   - Missing AI credentials must **never** prevent the API from starting in any environment (`Development`, `Testing`, `Production`).
-   - Do not assume paid billing or guaranteed Gemini free-tier availability without verification; provide a clean `Copilot:Enabled` feature switch and graceful disablement.
-   - Manual trip creation (`CreateTripDialog`, `CreateTripPage`, `POST /api/trips`) remains a first-class workflow at all times.
+   - Never trust AI-generated or client-submitted route distances or fuel estimates.
+   - Deterministic fuel estimates are calculated solely by RidePlanner's existing domain logic (`TripBudget.CalculateFuelEstimate`) using authoritative route distance + rider vehicle efficiency (`UserProfile.DefaultFuelEfficiencyKmPerLitre` or user-supplied mileage) + fuel price.
+   - When authoritative route distance is unavailable (e.g., `<2` verified stops or Google Routes API unavailability), `FuelContext` remains explicitly **pending** (`PendingRoute`)—never populated with AI or client guesses.
+   - At `Approve`, authoritative route distance and fuel are recomputed from the **final approved itinerary** (or deferred cleanly to the cockpit's existing [routeService.ts](../../frontend/src/shared/maps/services/routeService.ts) + `FuelCalculatorDialog` if the server route call fails).
+   - AI may suggest non-fuel budget allocations (`Accommodation`, `Food`, `TollsAndPermits`, `Miscellaneous`), kept structurally separate from deterministic fuel.
+5. **AI Is Optional & Non-Blocking (No Paid AI Billing Prerequisite):**
+   - The project already has a Google Cloud Platform account with billing linked, so **Google Places API (New)** and **Google Routes API** can run on the existing GCP project (subject to API enablement, key restrictions, quotas, budget alerts, and pricing verification—no separate billing account is required).
+   - **The paid-billing restriction applies specifically to the AI provider / Gemini usage:** Sprint 15 must **not** require enabling paid AI billing or incur unexpected AI costs, and must **not** assume Gemini model/API free-tier availability without verification.
+   - Missing AI credentials must **never** prevent startup in any environment; outages or free-tier quota limits gracefully disable/degrade Copilot while manual trip creation remains first-class.
 
 ### 4.2 Scope Boundaries
 
 #### In Scope (Core & Supporting)
 - **Core Capabilities:**
   - Natural-language expedition prompt → structured, schema-validated `ExpeditionDraft`.
-  - Server-side Google Places resolution with partial-failure flagging.
-  - Interactive draft review & manual editing (metadata, stops, unresolved-place fixing via `PlaceAutocomplete`, accommodations, non-fuel budget allocations, checklist items).
-  - Explicit approval gate converting a validated draft into persisted RidePlanner domain aggregates.
-  - Deterministic fuel calculation separated from AI non-fuel allocations.
+  - Server-side Google Places resolution with partial-failure flagging and approval-time verification.
+  - Interactive draft review & manual editing (metadata, stops, unresolved/ambiguous-place resolution via `PlaceAutocomplete`, accommodations, non-fuel budget allocations, checklist items).
+  - Explicit approval gate converting a verified draft into persisted RidePlanner domain aggregates.
+  - Deterministic route distance and fuel calculation separated from AI non-fuel allocations.
 - **Supporting Capabilities:**
   - Conversational draft refinement (`POST /api/copilot/drafts/refine`) — *note: `generate → review → approve` must function completely independently even if the user never refines*.
   - Bounded retries (`Retry-After`, exponential backoff + jitter), strict per-attempt and total deadlines, token/prompt/stop caps, and single-retry schema correction.
   - User-scoped rate limiting (`429`) and RFC 7807 `ProblemDetails` mapping (`422`, `429`, `503`, `504`).
   - `sessionStorage` prompt/draft persistence across failures and browser refreshes.
-  - Privacy-safe operational telemetry and comprehensive unit, integration, resilience, and frontend tests.
+  - Privacy-safe operational telemetry, GCP Maps quota/alert documentation, and comprehensive unit, integration, concurrency, resilience, and frontend tests.
 
 #### Explicitly Out of Scope
 - Weather matrix and elevation profiles (**Sprint 16**).
@@ -144,8 +147,8 @@ To keep implementation boundaries unambiguous, the table below separates **verif
 │ RidePlanner.Application                                                      │
 │  • Commands: GenerateExpeditionDraft, RefineExpeditionDraft, ApproveDraft    │
 │  • Abstractions: IExpeditionDraftGenerator, IPlaceResolutionService,         │
-│                  IRouteDistanceService (optional/degradable)                 │
-│  • Deterministic Validation, Bounds Enforcement & Domain Mapping             │
+│                  IRouteDistanceService                                       │
+│  • Deterministic Validation, Location Verification, Fuel & Domain Mapping    │
 └──────────────┬─────────────────────────────┬─────────────────────────────────┘
                │                             │
                ▼                             ▼
@@ -154,7 +157,8 @@ To keep implementation boundaries unambiguous, the table below separates **verif
 │  • GeminiExpeditionDraftGen │  │  • Reuses Trip, TripStop, TripStopReconciler│
 │    (Gemini Interactions API)│  │    Accommodation, TripBudget, BudgetEstimate│
 │  • GooglePlacesResolution   │  │    ChecklistCategory, ChecklistItem         │
-│    (Server-side API key)    │  │  • Persisted ONLY upon explicit approval    │
+│  • GoogleRoutesDistanceSvc  │  │  • Persisted ONLY upon explicit approval    │
+│    (Server-side GCP key)    │  │    with unique idempotency constraint       │
 └─────────────────────────────┘  └─────────────────────────────────────────────┘
 ```
 
@@ -162,48 +166,48 @@ To keep implementation boundaries unambiguous, the table below separates **verif
 1. An anonymous visitor on `/` clicks **"Plan with AI"** or selects an inspiration chip on `LandingPage.tsx`.
 2. The prompt text is saved to `sessionStorage` and the user is routed to `/login` or `/register` with a `returnTo=/copilot` (or `/trips/new?mode=ai`) target.
 3. After email/password or Google OAuth sign-in completes (`AuthCallbackPage` / `LoginPage` / `RegisterPage`), the router restores the target route and hydrates the saved prompt into the Copilot workspace—zero re-typing required.
-4. *(Why authenticated-only?)* Requiring authentication before calling `/api/copilot/*` prevents anonymous LLM/Google Places API abuse, enables per-user rate limiting, and gives the Copilot access to `UserProfile` defaults (`PreferredCurrencyCode`, `DistanceUnit`, `DefaultFuelEfficiencyKmPerLitre`).
+4. *(Why authenticated-only?)* Requiring authentication before calling `/api/copilot/*` prevents anonymous LLM and Google Places/Routes API abuse, enables per-user rate limiting, and gives the Copilot access to `UserProfile` defaults (`PreferredCurrencyCode`, `DistanceUnit`, `DefaultFuelEfficiencyKmPerLitre`).
 
 ---
 
-## 6. Architecture Decision Records (ADRs)
+## 6. Proposed Sprint 15 Architecture Decision Records (ADRs)
 
-The following ADRs extend the project's existing record sequence ([0001–0022](file:///d:/Coding/RidePlanner/docs/ADRs/0022-authentication-endpoint-rate-limiting.md)):
+> **Documentation Note:** The decisions below (`ADR-0023` through `ADR-0027`) are **proposed Sprint 15 architectural decisions** documented within this sprint plan—extending the existing repository sequence ([0001–0022](../ADRs/0022-authentication-endpoint-rate-limiting.md))—and do **not** yet exist as standalone files under [docs/ADRs/](../ADRs). Standalone ADR files may be extracted during implementation if desired.
 
-### ADR-0023: Client-Held Ephemeral `ExpeditionDraft`s vs. Database Draft Persistence
+### ADR-0023 (Proposed): Client-Held Ephemeral `ExpeditionDraft`s vs. Database Draft Persistence
 - **Problem:** Users need iterative review, manual edits, and conversational refinement before creating a trip, without polluting PostgreSQL with abandoned AI proposals.
 - **Decision:** Keep unapproved `ExpeditionDraft`s strictly ephemeral—generated by the backend, held in React state and `sessionStorage`, sent back on `refine` and `approve`, and never persisted in a database draft table, cache, or signed token.
 - **Consequences:**
   - *Pros:* Zero schema bloat for abandoned drafts, zero stale-cache synchronization bugs, simple stateless API scaling on Cloud Run.
-  - *Cons:* Drafts do not sync across devices prior to approval, and the client payload must be treated as untrusted and fully re-validated at approval.
+  - *Cons:* Drafts do not sync across devices prior to approval, and the client payload must be treated as untrusted and fully re-validated/re-verified at approval.
 
-### ADR-0024: Provider-Agnostic `IExpeditionDraftGenerator` with Gemini Interactions API as Initial Provider
+### ADR-0024 (Proposed): Provider-Agnostic `IExpeditionDraftGenerator` with Gemini Interactions API as Initial Provider
 - **Problem:** Directly coupling MediatR handlers to Gemini HTTP contracts would make prompt engineering, testing, and future provider changes invasive.
 - **Decision:** Define `IExpeditionDraftGenerator` in `RidePlanner.Application` using RidePlanner-owned request/response models. Implement `GeminiExpeditionDraftGenerator` in `RidePlanner.Infrastructure` using .NET `HttpClient`, `System.Text.Json`, and the **Gemini Interactions API** (consistent with prior experiments). Support only Gemini in Sprint 15.
 - **Consequences:**
   - *Pros:* Clean Architecture isolation, deterministic unit/integration testing via fake generators or `HttpMessageHandler`, no vendor types in Domain/Application, easy future provider swap without premature multi-provider complexity.
   - *Cons:* Free-tier model/API availability and rate limits on the Interactions API must be verified against the active Google AI Studio / Gemini key before production enablement (see *Decisions to Validate*).
 
-### ADR-0025: Server-Side Authoritative Google Places Resolution
-- **Problem:** LLMs frequently hallucinate Google `PlaceId`s, street addresses, or lat/lng coordinates, while RidePlanner's `TripStop` requires valid `FormattedAddress` and accurate coordinates for route mapping.
-- **Decision:** Restrict the LLM to emitting human-level location intent (`name`, `searchQuery`, `approximateLocation`). Resolve every stop (and lodging location) server-side via `IPlaceResolutionService` backed by a **separate server-side, API-restricted Google Places API key** (never the browser HTTP-referrer key). Flag ambiguous or unresolved locations cleanly on the draft.
+### ADR-0025 (Proposed): Server-Side Authoritative Google Places Resolution & Approval-Time Verification
+- **Problem:** LLMs frequently hallucinate Google `PlaceId`s, street addresses, or lat/lng coordinates, and untrusted client-held drafts can be edited or tampered with between draft generation and final approval.
+- **Decision:** Restrict the LLM to emitting human-level location intent (`name`, `searchQuery`, `approximateLocation`). Resolve every stop server-side via `IPlaceResolutionService` backed by a **separate server-side, API-restricted Google Maps key** on the existing billing-linked GCP project (distinct from the browser HTTP-referrer key). Flag ambiguous/unresolved stops on the draft for review UI resolution, and **re-verify every submitted stop's `PlaceId`, address, and coordinates against authoritative Google Places data at `Approve` before persistence**.
 - **Consequences:**
-  - *Pros:* Authoritative `PlaceId`, `FormattedAddress`, and coordinates; partial resolution works smoothly; browser-side `PlaceAutocomplete` handles manual user resolution of flagged stops.
-  - *Cons:* Introduces a second Google API key in Cloud Run configuration and adds outbound Places API latency to draft generation/refinement.
+  - *Pros:* Authoritative `PlaceId`, `FormattedAddress`, and coordinates guaranteed at both draft and persistence boundaries; partial resolution supported cleanly during drafting; client-submitted location fields are never trusted blindly.
+  - *Cons:* Requires enabling Places API (New) & Routes API with a dedicated server key and billing alerts in GCP, and adds bounded Places verification calls on `Approve`.
 
-### ADR-0026: Optional AI Configuration & Graceful Degradation Boundary
-- **Problem:** Gemini Flash experiments showed HTTP `503` high-demand failures, and free-tier quotas or missing secrets in forks/local environments must not break RidePlanner.
-- **Decision:** Make Copilot configuration (`Copilot:Enabled`, `Copilot:Gemini:ApiKey`, `GooglePlaces:ServerApiKey`) **optional** at startup. `ProductionConfigurationValidator` must not fail startup when AI keys are absent; instead, the Copilot capability reports disabled/unavailable cleanly while manual trip creation, viewing, budgeting, and cockpit features remain 100% operational.
+### ADR-0026 (Proposed): Optional AI Configuration & Graceful Degradation Boundary
+- **Problem:** Gemini Flash experiments showed HTTP `503` high-demand failures, and free-tier quotas or missing AI secrets in forks/local environments must not break RidePlanner or force paid AI billing.
+- **Decision:** Keep AI configuration (`Copilot:Enabled`, `Copilot:Gemini:ApiKey`) **optional** at startup and do **not** require paid AI billing. `ProductionConfigurationValidator` must not fail startup when AI credentials are absent; when unconfigured, disabled, or outside free-tier capacity, Copilot degrades gracefully while manual trip creation and all core cockpit features remain 100% operational.
 - **Consequences:**
-  - *Pros:* Zero startup fragility; clean portfolio/demo deployment even without paid AI billing; resilient fallback UX.
+  - *Pros:* Zero startup fragility; no unexpected AI billing; clean fallback UX.
   - *Cons:* Requires explicit UI status handling when Copilot is disabled or temporarily unavailable.
 
-### ADR-0027: Explicit Approval Gate, Untrusted Client Re-Validation & Idempotent Trip Creation
-- **Problem:** Client-held drafts can be edited, tampered with, or double-submitted on flaky mobile networks.
-- **Decision:** Trips are persisted **only** when the user explicitly triggers `POST /api/copilot/drafts/approve`. The handler runs full FluentValidation + Domain invariant checks on the submitted draft, re-verifies resolved stop/budget bounds, and enforces idempotency via an explicit `ApprovalRequestId` (`Guid`) mapped to a nullable `ApprovalIdempotencyKey` column on `Trip` with a filtered unique index `(OwnerUserId, ApprovalIdempotencyKey)`.
+### ADR-0027 (Proposed): Explicit Approval Gate, Untrusted Client Re-Validation & Race-Safe Idempotent Trip Creation
+- **Problem:** Client-held drafts can be edited, tampered with, or double-submitted concurrently on flaky mobile networks.
+- **Decision:** Trips are persisted **only** when the user explicitly triggers `POST /api/copilot/drafts/approve`. The handler runs full FluentValidation + Domain invariant checks, verifies all stop locations against Google Places, recomputes route distance & fuel from the final itinerary, and enforces idempotency via an explicit `ApprovalRequestId` (`Guid`) mapped to a nullable `ApprovalIdempotencyKey` column on `Trip` with a PostgreSQL filtered unique index `(OwnerUserId, ApprovalIdempotencyKey)`. Concurrent duplicate approvals catching a unique-constraint violation retrieve and return the existing `Trip` for that user and key.
 - **Consequences:**
-  - *Pros:* Guarantees no duplicate trips on double-clicks or network retries without introducing a draft table; enforces all RidePlanner invariants in one atomic `IUnitOfWork` transaction.
-  - *Cons:* Adds one nullable indexed column to `Trips` via a lightweight EF Core migration.
+  - *Pros:* Guarantees zero duplicate trips even under concurrent race conditions without introducing a draft table; enforces all RidePlanner invariants in one atomic `IUnitOfWork` transaction.
+  - *Cons:* Adds one nullable indexed column to `Trips` via a lightweight EF Core migration and requires explicit `23505` unique-violation handling.
 
 ---
 
@@ -329,24 +333,24 @@ All Copilot endpoints exchange strict JSON (`application/json`). Neither the LLM
 | **Envelope** | `draftId`, `revision` | `draftId` non-empty `Guid`; `revision >= 1` (incremented on each `refine`). |
 | **Metadata** | `name` | Required, trimmed, 3–100 chars (matches `CreateTripCommandValidator` & frontend `createTripSchema`). |
 | **Metadata** | `description` | Optional, max 500 chars (matches `createTripSchema`; DB allows 1000). |
-| **Metadata** | `startDate`, `endDate` | ISO `YYYY-MM-DD`; `endDate >= startDate`; max duration capped (e.g., **30 days**) to bound itinerary/cost size. |
+| **Metadata** | `startDate`, `endDate` | ISO `YYYY-MM-DD`; `endDate >= startDate`; max duration capped (configurable initial target: **30 days**) to bound itinerary/cost size. |
 | **Metadata** | `currencyCode` | Must be in `UserProfile.SupportedCurrencies` (`INR`, `USD`, `EUR`, `GBP`); seeded from `UserProfile.PreferredCurrencyCode`. |
-| **Stops** | Count & `sequence` | Minimum **1 stop** (recommended ≥2 for routing), maximum **25 stops** per draft. `sequence` strictly contiguous `1..N`. |
+| **Stops** | Count & `sequence` | Minimum **1 stop** (recommended ≥2 for routing), maximum **25 stops** per draft (configurable initial cap). `sequence` strictly contiguous `1..N`. |
 | **Stops** | `name`, `notes` | `name`: required, 1–100 chars (`tripStopSchema` max 100; DB 200). `notes`: optional, max 500 chars (`tripStopSchema` max 500; DB 2000). |
 | **Stops** | `category` | Must map to `TripStopCategory` (`Destination`, `Hotel`, `Fuel`, `Food`, `Break`, `Attraction`, `Checkpoint`). |
 | **Stops** | `arrivalDate`, `departureDate` | Both within `[metadata.startDate, metadata.endDate]` and `departureDate >= arrivalDate` (enforced by `CreateTripStopCommandHandler`). |
-| **Stops** | `resolutionStatus` & `resolvedPlace` | Enum: `Resolved`, `Ambiguous`, `Unresolved`. `Resolved` requires non-empty `placeId`, `formattedAddress` (≤500 chars), and valid `latitude` (`[-90, 90]`) / `longitude` (`[-180, 180]`). **Rule for Approval:** Every stop must have a non-empty `formattedAddress` (required by `TripStop.Validate`)—either resolved via Google Places or explicitly confirmed by the user in review UI (`PlaceAutocomplete` or explicit fallback). |
+| **Stops** | `resolutionStatus` & `resolvedPlace` | Enum: `Resolved`, `Ambiguous`, `Unresolved`. Non-empty addresses and valid coordinate ranges alone are **not sufficient** at approval. Every stop submitted for approval must carry a verified Google `PlaceId` (either selected via `PlaceAutocomplete` / candidate chip or resolved server-side) that passes **backend Google Places verification** (`VerifyPlaceByIdAsync`) before persistence; client-supplied `formattedAddress`, `latitude`, and `longitude` are always overwritten by authoritative Places data. Unresolved/ambiguous stops block approval with structured `422`/`400` field errors until resolved in the review UI. |
 | **Accommodations** | `linkedDraftStopKey` | Must reference an existing `stops[].draftStopKey`. At approval, linked stays are created via `Accommodation.Create` bound to the created `TripStop` (with `TripStopCategory.Hotel` alignment, matching `CreateAccommodationCommandHandler`). |
 | **Accommodations** | `type`, dates, `estimatedCost` | `type` in `AccommodationType` (`Hotel`, `Hostel`, `Homestay`, `Resort`, `Campsite`, `Other`); `checkOutDate >= checkInDate` within trip dates; `estimatedCost >= 0`. |
 | **Budget** | `targetBudget` | Optional/nullable or `>= 0` (precision `18,2`). |
 | **Budget** | `nonFuelEstimates` | `category` **must NOT** be `BudgetCategoryType.Fuel` (only `Accommodation`, `Food`, `TollsAndPermits`, `Miscellaneous`); `name` 1–200 chars; `estimatedAmount >= 0`. |
-| **FuelContext** | `status` | `Computed`, `PendingRoute` (when `<2` resolved stops or route service unavailable), or `PendingVehicleProfile` (when mileage/fuel price missing). |
-| **FuelContext** | Calculation ownership | Never generated by AI. Computed solely from `authoritativeRouteDistanceKm > 0`, `vehicleMileageKmPerLitre > 0`, and `fuelPricePerLitre > 0` via `TripBudget.CalculateFuelEstimate`. |
-| **Checklist** | `categories` & `items` | Category `name` 1–100 chars; item `title` 1–200 chars; max categories (e.g. 10) and items per category (e.g. 25). At approval, `Trip.InitializeDefaultChecklist()` seeds baseline safety items OR merges AI-suggested categories cleanly without duplicating default category names. |
+| **FuelContext** | `status` | `PendingRoute` (when `<2` verified stops, any stop unresolved, or Google Routes API unavailable), `PendingVehicleProfile` (when route distance is known but mileage/fuel price is missing), or `Computed`. |
+| **FuelContext** | Calculation ownership | Never generated by AI and never trusted from client payload. When `status == PendingRoute` or `PendingVehicleProfile`, `authoritativeRouteDistanceKm` (if unavailable), `estimatedFuelLitres`, and `estimatedFuelCost` remain `null`. Only when authoritative route distance `> 0`, `vehicleMileageKmPerLitre > 0`, and `fuelPricePerLitre > 0` are present are fuel values computed deterministically via RidePlanner's `TripBudget.CalculateFuelEstimate` formula. |
+| **Checklist** | `categories` & `items` | Category `name` 1–100 chars; item `title` 1–200 chars; configurable initial caps (e.g., max 10 categories, max 25 items/category). At approval, `Trip.InitializeDefaultChecklist()` seeds baseline safety items and merges AI-suggested categories cleanly without duplicating default category names. |
 
 ### 7.3 Editable vs. Server-Owned Fields
-- **User-Editable in Review UI:** `metadata.*`, `stops[].name`, `stops[].category`, `stops[].arrivalDate`, `stops[].departureDate`, `stops[].notes`, `stops[].sequence` (reorder/add/remove), stop location (via `PlaceAutocomplete`), `accommodations.*`, `budgetAllocations.*`, `fuelContext.vehicleMileageKmPerLitre` & `fuelContext.fuelPricePerLitre`, and `checklist.*`.
-- **Server-Owned (Never Trusted from AI or Client Raw Input):** `resolvedPlace` coordinates/PlaceId unless selected via verified Google Places (`PlaceAutocomplete` or server `IPlaceResolutionService`), `fuelContext.authoritativeRouteDistanceKm`, `fuelContext.estimatedFuelLitres`, `fuelContext.estimatedFuelCost`, and final `Trip.Id` / `OwnerUserId`.
+- **User-Editable in Review UI:** `metadata.*`, `stops[].name`, `stops[].category`, `stops[].arrivalDate`, `stops[].departureDate`, `stops[].notes`, `stops[].sequence` (reorder/add/remove), stop location selection (via `PlaceAutocomplete` or `candidatePlaces`), `accommodations.*`, `budgetAllocations.*`, `fuelContext.vehicleMileageKmPerLitre` & `fuelContext.fuelPricePerLitre`, and `checklist.*`.
+- **Server-Owned (Never Trusted from AI or Client Raw Input):** `resolvedPlace.placeId`, `resolvedPlace.formattedAddress`, `resolvedPlace.latitude`, `resolvedPlace.longitude` (always verified/overwritten via `IPlaceResolutionService` on the server), `fuelContext.authoritativeRouteDistanceKm`, `fuelContext.estimatedFuelLitres`, `fuelContext.estimatedFuelCost`, and final `Trip.Id` / `OwnerUserId`.
 
 ---
 
@@ -361,8 +365,9 @@ Following existing vertical-slice feature organization (`Features/Trips`, `Featu
      - `Task<AiDraftGenerationResult> RefineAsync(AiDraftRefinementRequest request, CancellationToken cancellationToken)`
    - `IPlaceResolutionService`:
      - `Task<PlaceResolutionOutcome> ResolvePlaceAsync(string searchQuery, string? approximateLocation, CancellationToken cancellationToken)`
-   - `IRouteDistanceService` *(optional/degradable)*:
-     - `Task<decimal?> ComputeDrivingDistanceKmAsync(IReadOnlyList<GeoCoordinate> orderedWaypoints, CancellationToken cancellationToken)`
+     - `Task<VerifiedPlaceResult?> VerifyPlaceByIdAsync(string placeId, CancellationToken cancellationToken)` *(authoritative verification used at approval and when validating Place selections)*
+   - `IRouteDistanceService`:
+     - `Task<RouteDistanceResult> ComputeDrivingDistanceKmAsync(IReadOnlyList<VerifiedWaypoint> orderedWaypoints, CancellationToken cancellationToken)` *(returns authoritative distance or structured unavailable/pending status; never throws fatal errors on transient route misses)*
    - Notice: **No** Gemini, Google SDK, or HTTP types appear in `RidePlanner.Application`.
 
 2. **MediatR Commands & Validators (`Features/Copilot/`):**
@@ -370,44 +375,46 @@ Following existing vertical-slice feature organization (`Features/Trips`, `Featu
      - Validates `Prompt` (required, 10–1500 chars), optional `PreferredStartDate`, optional `TargetBudget`, optional `VehicleMileageKmPerLitre`.
      - Loads authenticated user's `UserProfile` via `IUserProfileRepository` to inject currency, distance unit, and default vehicle efficiency into context.
      - Calls `IExpeditionDraftGenerator.GenerateAsync(...)` (internal AI schema contract excludes `PlaceId`, `Latitude`, `Longitude`, `FormattedAddress`, and fuel estimates).
-     - Runs deterministic server-side normalization + `IPlaceResolutionService` over the AI's candidate stops (bounded concurrency, e.g. `SemaphoreSlim(4)`).
-     - Computes authoritative route distance (if `>=2` resolved stops) and deterministic fuel estimate (`FuelContext`) using RidePlanner math.
+     - Runs deterministic server-side normalization + `IPlaceResolutionService.ResolvePlaceAsync` over the AI's candidate stops (bounded by configurable concurrency, e.g., initial target `SemaphoreSlim(4)`).
+     - Computes authoritative route distance via `IRouteDistanceService` **only** if `>=2` contiguous stops are `Resolved` (otherwise leaves `FuelContext.Status = PendingRoute` with `null` fuel values). When distance + mileage + fuel price exist, populates deterministic `FuelContext`.
      - Validates final `ExpeditionDraft` invariants and returns `ExpeditionDraftDto`.
    - **`RefineExpeditionDraftCommand` + `Validator` + `Handler`:**
      - Validates `CurrentDraft` (schema version, bounds) and `Instruction` (required, 3–600 chars).
      - Sends sanitized `CurrentDraft` + `Instruction` to `IExpeditionDraftGenerator.RefineAsync(...)`.
-     - Increments `revision`, re-resolves any new or modified stop queries via `IPlaceResolutionService` (reusing already-resolved verified places when unchanged, or re-verifying against Places when modified), recomputes deterministic `FuelContext`, and returns updated `ExpeditionDraftDto`.
+     - Increments `revision`, resolves any new/modified stop queries via `IPlaceResolutionService.ResolvePlaceAsync`, re-verifies any retained `PlaceId`s via `VerifyPlaceByIdAsync` (using short-lived cache where configured), recomputes authoritative route distance and deterministic `FuelContext`, and returns updated `ExpeditionDraftDto`.
    - **`ApproveExpeditionDraftCommand` + `Validator` + `Handler`:**
      - Input: `{ Guid ApprovalRequestId, ExpeditionDraftDto Draft }`.
      - Validates `CurrentUserService.UserId` (`UnauthorizedException` if missing).
-     - **Idempotency Check:** Queries `_tripRepository` for an existing `Trip` with `(OwnerUserId == currentUserId && ApprovalIdempotencyKey == request.ApprovalRequestId)`. If found, immediately returns the existing `TripResponse` (`200 OK`) without creating duplicates.
-     - **Untrusted Payload Validation:** Runs strict `ApproveExpeditionDraftCommandValidator` (FluentValidation) covering all bounds, dates, enums, non-fuel budget categories, accommodation stop-key links, and non-empty stop addresses.
-     - **Authoritative Stop Verification:** Rejects any stop missing `FormattedAddress`; strips/rejects `PlaceId`s paired with invalid coordinates; reconciles stop order via `TripStopReconciler.Reconcile(...)`.
-     - **Atomic Domain Persistence:** Reuses RidePlanner domain constructors and methods inside a single EF Core execution-strategy transaction (`IUnitOfWork.SaveChangesAsync` + `DbContext.Database.CreateExecutionStrategy()` on relational providers):
+     - **Idempotency Pre-Check:** Queries `_tripRepository` for an existing `Trip` with `(OwnerUserId == currentUserId && ApprovalIdempotencyKey == request.ApprovalRequestId)`. If found, immediately returns the existing `TripResponse` (`200 OK`).
+     - **Untrusted Payload Validation:** Runs strict `ApproveExpeditionDraftCommandValidator` (FluentValidation) covering all bounds, dates, enums, non-fuel budget categories, and accommodation stop-key links.
+     - **Mandatory Approval-Time Google Places Verification:** For every stop in `request.Draft.Stops`:
+       - Requires a valid `PlaceId` (or attempts single server-side `ResolvePlaceAsync` if the user supplied an updated query without selecting an autocomplete result); rejects approval with `422`/`400` if any stop remains `Ambiguous` or `Unresolved` so the user fixes it in the review UI.
+       - Calls `IPlaceResolutionService.VerifyPlaceByIdAsync(placeId)` on **every** stop and **overwrites** `formattedAddress`, `latitude`, `longitude`, and canonical `placeId` with authoritative Google Places data—ignoring all client-submitted address/coordinate values.
+     - **Authoritative Route & Fuel Recomputation:** Discards any client-submitted `fuelContext.authoritativeRouteDistanceKm`, `estimatedFuelLitres`, and `estimatedFuelCost`. Calls `IRouteDistanceService.ComputeDrivingDistanceKmAsync` on the **final verified ordered stops**:
+       - If authoritative distance `> 0` and valid mileage + fuel price exist, invokes `trip.Budget.CalculateFuelEstimate(...)` inside Domain.
+       - If route distance is unavailable (`<2` stops or Routes API failure/timeout), omits the auto-calculated fuel estimate cleanly—subsequent route and fuel calculations in the trip cockpit (`TripDetailsPage`) use RidePlanner's existing [routeService.ts](../../frontend/src/shared/maps/services/routeService.ts) + `FuelCalculatorDialog` (`POST /api/trips/{tripId}/budget/fuel-estimate`) over the persisted `TripStop`s.
+     - **Atomic Domain Persistence & Concurrency Race Handling:** Reuses RidePlanner domain constructors and methods inside a single EF Core execution-strategy transaction (`DbContext.Database.CreateExecutionStrategy()` on relational providers + `IUnitOfWork.SaveChangesAsync`):
        1. `Trip.Create(currentUserId, name, description, startDate, endDate)` + `ApprovalIdempotencyKey` assignment.
-       2. `TripStop.Create(...)` for each stop + `TripStopReconciler.Reconcile(...)`.
+       2. `TripStop.Create(...)` using **server-verified** `PlaceId`, `FormattedAddress`, `Latitude`, `Longitude` + `TripStopReconciler.Reconcile(...)`.
        3. `Accommodation.Create(...)` for each lodging entry linked to its reconciled `TripStop` (ensuring `TripStopCategory.Hotel` and avoiding double-counting accommodation estimates).
-       4. `trip.InitializeBudget()` + `trip.Budget.UpdateTargetBudget(...)` + `trip.Budget.SyncAccommodationEstimate(...)` + `trip.Budget.AddEstimate(...)` for non-fuel allocations + `trip.Budget.CalculateFuelEstimate(...)` when deterministic fuel context is complete (`RouteDistanceKm > 0`, `Mileage > 0`, `FuelPrice > 0`).
+       4. `trip.InitializeBudget()` + `trip.Budget.UpdateTargetBudget(...)` + `trip.Budget.SyncAccommodationEstimate(...)` + `trip.Budget.AddEstimate(...)` for non-fuel allocations + `trip.Budget.CalculateFuelEstimate(...)` only when authoritative distance & fuel parameters are complete.
        5. `trip.InitializeDefaultChecklist()` + merge AI-suggested `ChecklistCategory`/`ChecklistItem` entries (case-insensitive category deduplication and item length/order enforcement).
-       6. Persist atomically via `_unitOfWork.SaveChangesAsync(cancellationToken)`.
+       6. **Unique-Constraint Race Handling:** If two concurrent `Approve` requests with the same `ApprovalRequestId` pass the pre-check simultaneously and race into `SaveChangesAsync`, catch the PostgreSQL unique-constraint violation (`PostgresErrorCodes.UniqueViolation` / `23505` on the `(OwnerUserId, ApprovalIdempotencyKey)` index), discard tracked pending changes, retrieve the winning `Trip` for `(currentUserId, request.ApprovalRequestId)`, and return `200 OK` with that `TripResponse`.
 
 ### 8.2 Infrastructure Layer (`RidePlanner.Infrastructure`)
 1. **`GeminiExpeditionDraftGenerator`:**
    - Registered via `services.AddHttpClient<IExpeditionDraftGenerator, GeminiExpeditionDraftGenerator>()`.
-   - Calls the **Gemini Interactions API** using typed `CopilotSettings` (`ApiKey`, `Model`, `BaseUrl`, `MaxOutputTokens`, `PerAttemptTimeoutSeconds`, `TotalTimeoutSeconds`, `MaxRetries`).
+   - Calls the **Gemini Interactions API** using typed `CopilotSettings` (`Enabled`, `ApiKey`, `Model`, `BaseUrl`, `MaxOutputTokens`, `PerAttemptTimeoutSeconds`, `TotalTimeoutSeconds`, `MaxRetries`).
    - Requests strict structured JSON output via schema constraints matching the internal AI draft schema (intent-only location fields; no `PlaceId`/coordinates/fuel cost).
    - **Single Schema-Correction Attempt:** If Gemini returns HTTP 200 with malformed JSON or schema-violating structure, executes **at most 1** corrective follow-up request passing the validation errors back to Gemini; if still invalid, throws `CopilotInvalidOutputException` → HTTP `422`.
-2. **`GooglePlacesResolutionService`:**
-   - Registered via `services.AddHttpClient<IPlaceResolutionService, GooglePlacesResolutionService>()`.
-   - Uses `GooglePlacesSettings:ServerApiKey` (configured in GCP with **API restrictions** to Places API (New) / Routes API, *not* HTTP referrer restrictions).
-   - Executes Places Text Search / Place Details with field masks (`places.id`, `places.displayName`, `places.formattedAddress`, `places.location`) to minimize latency and billing tier.
-   - Classifies results:
-     - Single confident match → `Resolved`
-     - Multiple plausible candidates (up to 3) → `Ambiguous` (surfaced in `candidatePlaces` for 1-click user choice)
-     - Zero matches or upstream Places failure → `Unresolved` (partial failure recorded in `warnings[]`; generation still succeeds!)
-   - Short-lived in-memory caching (`IMemoryCache`, e.g., 15-minute TTL keyed by normalized query) to avoid redundant Places calls during draft refinements.
+2. **`GooglePlacesResolutionService` & `GoogleRoutesDistanceService`:**
+   - Both registered via `services.AddHttpClient<...>()` and configured with `GoogleMapsServerSettings:ServerApiKey` (a separate **API-restricted** key on RidePlanner's existing billing-linked GCP project—never the browser HTTP-referrer key).
+   - **`GooglePlacesResolutionService`:** Executes Places API (New) Text Search (`ResolvePlaceAsync`) and Place Details (`VerifyPlaceByIdAsync`) using minimal field masks (`places.id`, `places.displayName`, `places.formattedAddress`, `places.location`) to control cost and latency.
+     - Classifies search results as `Resolved` (single confident match), `Ambiguous` (up to 3 candidate matches), or `Unresolved` (zero matches or upstream Places failure, logged in `warnings[]` without aborting `Generate`/`Refine`).
+     - Uses short-lived in-memory caching (`IMemoryCache`, configurable initial target e.g. `15 minutes` TTL keyed by normalized query / `PlaceId`) to avoid redundant Places billing across refinements and approval verification.
+   - **`GoogleRoutesDistanceService`:** Calls **Google Routes API** (`computeRoutes`) using minimal field mask `routes.distanceMeters` (excluding polylines, traffic-aware routing, or toll add-on SKUs to minimize cost), bounded timeout, and `IMemoryCache` keyed by ordered `PlaceId`s/coordinates. On upstream failure/timeout, degrades cleanly to `PendingRoute` rather than failing generation or approval.
 3. **Database Migration (Lightweight Idempotency Column Only):**
-   - Add nullable `ApprovalIdempotencyKey` (`Guid?`) to `Trip` and `Trips` table with a PostgreSQL filtered unique index: `CREATE UNIQUE INDEX ... ON "Trips" ("OwnerUserId", "ApprovalIdempotencyKey") WHERE "ApprovalIdempotencyKey" IS NOT NULL`.
+   - Add nullable `ApprovalIdempotencyKey` (`Guid?`) to `Trip` and `Trips` table with a PostgreSQL filtered unique index: `CREATE UNIQUE INDEX "IX_Trips_OwnerUserId_ApprovalIdempotencyKey" ON "Trips" ("OwnerUserId", "ApprovalIdempotencyKey") WHERE "ApprovalIdempotencyKey" IS NOT NULL`.
    - Zero draft tables are added.
 
 ### 8.3 API Endpoints & Security (`RidePlanner.Api`)
@@ -418,13 +425,13 @@ New `CopilotController` (`[Authorize]`, `[ApiController]`, `[Route("api/copilot"
 | `POST /api/copilot/drafts/generate` | `GenerateExpeditionDraftRequest` | `200 OK` (`ExpeditionDraftDto`) | `CopilotGenerate` (user-scoped) |
 | `POST /api/copilot/drafts/refine` | `RefineExpeditionDraftRequest` | `200 OK` (`ExpeditionDraftDto`) | `CopilotRefine` (user-scoped) |
 | `POST /api/copilot/drafts/approve` | `ApproveExpeditionDraftRequest` | `201 Created` (or `200 OK` on idempotent replay) (`TripResponse`) | Standard authenticated limits |
-| `GET /api/copilot/status` *(optional lightweight capability check)* | — | `{ "enabled": true/false }` | `[Authorize]` |
+| `GET /api/copilot/status` | — | `{ "enabled": true/false }` | `[Authorize]` |
 
-- **User-Scoped Rate Limiting:** Unlike anonymous Auth policies (which partition by client IP in [RateLimitingExtensions.cs](file:///d:/Coding/RidePlanner/backend/RidePlanner/RidePlanner.Api/Common/RateLimitingExtensions.cs)), `CopilotGenerate` and `CopilotRefine` partition by authenticated `UserId` (`ClaimTypes.NameIdentifier`), with sensible defaults (e.g., `CopilotGenerate`: 5 req / 5 min; `CopilotRefine`: 15 req / 5 min; `QueueLimit = 0`), returning RFC 7807 `429` with `Retry-After` and `correlationId`.
+- **User-Scoped Rate Limiting:** Unlike anonymous Auth policies (which partition by client IP in [RateLimitingExtensions.cs](../../backend/RidePlanner/RidePlanner.Api/Common/RateLimitingExtensions.cs)), `CopilotGenerate` and `CopilotRefine` partition by authenticated `UserId` (`ClaimTypes.NameIdentifier`), with configurable initial targets (e.g., `CopilotGenerate`: 5 req / 5 min; `CopilotRefine`: 15 req / 5 min; `QueueLimit = 0`), returning RFC 7807 `429` with `Retry-After` and `correlationId`.
 
 ---
 
-## 9. Resilience, Error Handling, Cost Controls & Telemetry
+## 9. Resilience, Cost Controls, GCP Configuration & Telemetry
 
 ### 9.1 Handling Gemini Flash `503` High-Demand & Upstream Failures
 Informed directly by prior Gemini Flash `503` observations:
@@ -433,31 +440,48 @@ Informed directly by prior Gemini Flash `503` observations:
    - **Non-Retryable (Fail immediately, 0 retries):** `400 Bad Request`, `401`/`403` invalid API key/permissions, safety/content block, or caller `CancellationToken` cancelled.
 2. **`Retry-After` + Bounded Exponential Backoff with Jitter:**
    - If the upstream response includes a `Retry-After` header, honor it **only if** it fits within the remaining total request deadline; otherwise abort immediately with `503`/`504` rather than hanging the request.
-   - Without `Retry-After`, apply bounded exponential backoff + jitter (e.g., `~500ms` then `~1500ms` ± 25% jitter).
-3. **Separate Per-Attempt & Total Deadlines:**
-   - **Generation:** Per-attempt `15s`, total Copilot orchestration deadline `35s` (covers retries/schema correction + Places resolution).
+   - Without `Retry-After`, apply configurable bounded exponential backoff + jitter (initial target: e.g., `~500ms` then `~1500ms` ± 25% jitter).
+3. **Configurable Initial Timeout & Deadline Targets:**
+   All timeout, retry, concurrency, and cache TTL values are externalized in configuration (`IOptions<T>`) as **initial targets to validate** during testing and staging:
+   - **Generation:** Per-attempt `15s`, total Copilot orchestration deadline `35s` (covers retries/schema correction + Places/Routes resolution).
    - **Refinement:** Per-attempt `12s`, total deadline `30s`.
-   - **Approval:** Database transaction timeout only (`10s`), zero AI calls.
-4. **Input, Output & Cost Caps:**
+   - **Approval:** Places verification + Routes recomputation + DB transaction deadline `15s` (zero AI calls).
+4. **Input, Output & Cost Caps + Feature Flag Behavior:**
    - Prompt max length: `1500` chars; refinement instruction max length: `600` chars.
-   - `maxOutputTokens` capped (e.g., `4096` tokens) and stop count bounded (`<= 25` stops).
-   - Configuration switch `Copilot:Enabled` (default `false` when `ApiKey` missing or explicitly disabled) allows instant zero-deploy kill-switch via Cloud Run environment variables.
-   - **No mandatory startup validation:** `ProductionConfigurationValidator` explicitly skips `Copilot` and `GooglePlaces:ServerApiKey` failure checks so the app boots normally without AI credentials.
+   - `maxOutputTokens` capped (configurable initial target: `4096` tokens) and stop count bounded (`<= 25` stops).
+   - Configuration switch `Copilot:Enabled` (effective `false` when `ApiKey` is missing or explicitly disabled) allows disabling the feature via configuration without code changes or Docker image rebuilds. *(Note: Changing Cloud Run environment variables creates and rolls out a **new Cloud Run revision**—it is a config-only revision update, not a zero-revision change.)*
+   - **No mandatory startup validation:** [ProductionConfigurationValidator.cs](../../backend/RidePlanner/RidePlanner.Api/Common/ProductionConfigurationValidator.cs) explicitly skips `Copilot` and `GoogleMapsServer` failure checks so the app boots normally without AI credentials.
 
-### 9.2 RFC 7807 `ProblemDetails` Mapping (`ExceptionHandlingMiddleware`)
-Extend [ExceptionHandlingMiddleware.cs](file:///d:/Coding/RidePlanner/backend/RidePlanner/RidePlanner.Api/Middleware/ExceptionHandlingMiddleware.cs) with domain/application-clean Copilot exceptions:
+### 9.2 Google Cloud Platform Billing, API Enablement & Quotas
+- **Existing Billing-Linked GCP Project:** RidePlanner already operates under an active, billing-linked GCP project. Server-side **Places API (New)** and **Routes API** are provisioned on this same project—**no separate billing account is required** for Maps/Places/Routes services.
+- **Separate Restricted Keys:**
+  - Browser key (`VITE_GOOGLE_MAPS_API_KEY`): HTTP-referrer restricted (`ride-planner-sand.vercel.app/*`, `localhost:5173/*`), scoped to Maps JS & Places JS.
+  - Server key (`GoogleMapsServer:ApiKey` in Cloud Run Secret Manager): **API-restricted** strictly to **Places API (New)** and **Routes API** (never exposed to clients, never referrer-restricted).
+- **Mandatory Pre-Implementation Pricing & Quota Controls:**
+  - Verify exact active SKUs, free monthly credits, and per-1,000-request pricing for **Places API (New)** (Text Search + Place Details Essentials/Basic field masks) and **Routes API** (Compute Routes Basic `routes.distanceMeters` only) in the existing GCP project before implementation.
+  - Configure hard GCP **API quotas** (requests/minute and requests/day caps), **GCP billing budget alerts** (e.g., 50% / 80% / 100% thresholds), and Cloud Monitoring API usage dashboards.
+- **Strict Separation from AI Billing:** Paid AI billing must **not** be enabled for Gemini; Gemini runs strictly within permitted free-tier capacity or disables gracefully when unconfigured/exhausted.
+
+### 9.3 Route API Failure Handling & Cost Controls
+- **Minimal Cost Footprint:** `GoogleRoutesDistanceService` requests only `routes.distanceMeters` with `travelMode: DRIVE` (avoiding traffic-aware/polyline/toll SKUs), caches results in `IMemoryCache` by ordered verified stop coordinates/PlaceIds, and only executes when `>=2` stops are verified (≤25 waypoints).
+- **Non-Blocking Failure Handling:** If Routes API returns an error, exceeds its bounded per-call timeout (configurable initial target: `5s`), or hits quota limits, it returns `RouteDistanceUnavailable` rather than throwing `500`/`503`:
+  - During `Generate`/`Refine`: `fuelContext.status` is set to `"PendingRoute"`, fuel fields remain `null`, and a non-blocking warning informs the rider.
+  - During `Approve`: Trip creation still succeeds atomically without fabricating a fuel estimate; the rider can compute fuel from the persisted route in the cockpit (`TripDetailsPage`).
+
+### 9.4 RFC 7807 `ProblemDetails` Mapping (`ExceptionHandlingMiddleware`)
+Extend [ExceptionHandlingMiddleware.cs](../../backend/RidePlanner/RidePlanner.Api/Middleware/ExceptionHandlingMiddleware.cs) with application-clean Copilot exceptions:
 
 | HTTP Status | Trigger Condition | `ProblemDetails.Title` | Client Behavior |
 |---|---|---|---|
 | `400 Bad Request` | FluentValidation or `DomainException` on input/draft | `"One or more validation errors occurred."` / `"Bad Request"` | Show field errors; preserve draft/prompt |
-| `422 Unprocessable Entity` | AI returned malformed/schema-invalid JSON even after 1 correction retry | `"Unable to Structure Expedition"` | Preserve prompt/draft; offer Retry + Manual Fallback |
+| `422 Unprocessable Entity` | AI returned malformed/schema-invalid JSON after 1 correction retry, OR submitted stops failed approval-time Google Places verification | `"Unable to Structure Expedition"` / `"Unverified Stop Locations"` | Preserve prompt/draft; highlight unresolved stops or offer Retry + Manual Fallback |
 | `429 Too Many Requests` | App user rate limit OR upstream provider quota exhaustion | `"Too Many Requests"` | Show `Retry-After` wait message; preserve prompt/draft |
 | `503 Service Unavailable` | Gemini `503` high-demand retries exhausted, or `Copilot:Enabled == false` | `"AI Copilot Temporarily Unavailable"` | Preserve prompt/draft; highlight Retry + Manual Creation |
 | `504 Gateway Timeout` | Total Copilot orchestration deadline exceeded | `"AI Generation Timed Out"` | Preserve prompt/draft; highlight Retry + Manual Creation |
 
-### 9.3 Privacy-Safe Observability & Telemetry
+### 9.5 Privacy-Safe Observability & Telemetry
 Structured JSON logs (matching Sprint 14's `X-Correlation-ID` pipeline) emit per Copilot operation:
-- `CorrelationId`, `UserId` (hashed or GUID only), `Operation` (`Generate` / `Refine` / `Approve`), `Provider` (`Gemini`), `Model`, `LatencyMs`, `RetryCount`, `SchemaCorrectionAttempted`, `InputTokens`, `OutputTokens`, `PlacesResolvedCount`, `PlacesUnresolvedCount`, `Outcome` (`Success` / `422` / `429` / `503` / `504`).
+- `CorrelationId`, `UserId` (hashed or GUID only), `Operation` (`Generate` / `Refine` / `Approve`), `Provider` (`Gemini`), `Model`, `LatencyMs`, `RetryCount`, `SchemaCorrectionAttempted`, `InputTokens`, `OutputTokens`, `PlacesResolvedCount`, `PlacesUnresolvedCount`, `RouteStatus` (`Computed` / `PendingRoute`), `Outcome` (`Success` / `422` / `429` / `503` / `504`).
 - **Strict Redaction Rule:** **Never** log API keys, authorization headers, raw user prompts, or sensitive itinerary/lodging details.
 
 ---
@@ -465,25 +489,25 @@ Structured JSON logs (matching Sprint 14's `X-Correlation-ID` pipeline) emit per
 ## 10. Frontend Design & UX Plan (`frontend/src/features/copilot/`)
 
 ### 10.1 Entry Points & Manual-First Preservation
-- **Landing Page (`LandingPage.tsx`):** Add a secondary/hero **"Plan with AI"** CTA alongside existing manual/cockpit CTAs, plus 3 clickable inspiration chips (e.g., *"5-Day Delhi to Ladakh"*, *"Goa Coastal Escape"*, *"Western Ghats Monsoon Ride"*).
-- **Dashboard (`HomePage.tsx`) & Trips Hub (`TripsPage.tsx`):** Provide side-by-side **"Plan with AI"** and **"Manual Expedition"** actions (and update `EmptyState` on `TripsPage` to surface both without hiding `CreateTripDialog`).
-- **Dedicated Copilot Route (`/copilot` or `/trips/copilot`):** Protected under `<ProtectedRoute />` inside `MainLayout.tsx`; `/trips/new` (`CreateTripPage`) remains 100% intact for manual creation.
+- **Landing Page ([LandingPage.tsx](../../frontend/src/shared/pages/LandingPage.tsx)):** Add a secondary/hero **"Plan with AI"** CTA alongside existing manual/cockpit CTAs, plus 3 clickable inspiration chips (e.g., *"5-Day Delhi to Ladakh"*, *"Goa Coastal Escape"*, *"Western Ghats Monsoon Ride"*).
+- **Dashboard ([HomePage.tsx](../../frontend/src/shared/pages/HomePage.tsx)) & Trips Hub ([TripsPage.tsx](../../frontend/src/features/trips/pages/TripsPage.tsx)):** Provide side-by-side **"Plan with AI"** and **"Manual Expedition"** actions (and update `EmptyState` on `TripsPage` to surface both without hiding `CreateTripDialog`).
+- **Dedicated Copilot Route (`/copilot` or `/trips/copilot`):** Protected under `<ProtectedRoute />` inside `MainLayout.tsx`; `/trips/new` ([CreateTripPage.tsx](../../frontend/src/features/trips/pages/CreateTripPage.tsx)) remains 100% intact for manual creation.
 
 ### 10.2 Multi-Stage Copilot UI Flow
 1. **Prompt & Context Stage:**
    - Multi-line prompt composer with character counter (`1500` max), quick-start chips, optional date/budget hints, and a read-only pill showing seeded `UserProfile` defaults (currency, vehicle mileage).
    - Graceful disabled banner if `enabled === false` with 1-click link to `/trips/new`.
-2. **Loading Stage:**
-   - Progress stepper communicating real backend phases (*"Interpreting route intent..."* → *"Verifying stops with Google Places..."* → *"Preparing draft..."*) with cancel support (`AbortController`).
+2. **Loading Stage (Indicative Progress Feedback):**
+   - Displays an **indicative client-side progress stepper** (timed UX stages such as *"Interpreting route intent..."* → *"Verifying stops with Google Places..."* → *"Preparing draft..."*) with cancel support (`AbortController`). Clearly treated as indicative UI feedback rather than real-time backend progress streaming unless streaming/SSE reporting is added in a future sprint.
 3. **Draft Review & Inline Editing Stage:**
    - **Header & Warnings Banner:** Displays `revision` badge and explicit `warnings[]` (e.g., `PLACE_AMBIGUOUS`, `PLACE_UNRESOLVED`, `FUEL_PENDING`).
    - **Trip Metadata Card:** Editable name, start/end dates, description, currency badge.
    - **Itinerary Stops Editor:** Day-grouped stop cards with category selector, dates, notes, reorder/delete, and Place status badges:
      - `Resolved`: Green GPS verified badge with `formattedAddress` and map preview.
-     - `Ambiguous`: Shows up to 3 `candidatePlaces` as 1-click selection chips, plus existing [PlaceAutocomplete.tsx](file:///d:/Coding/RidePlanner/frontend/src/shared/maps/components/PlaceAutocomplete.tsx) for custom lookup.
+     - `Ambiguous`: Shows up to 3 `candidatePlaces` as 1-click selection chips, plus existing [PlaceAutocomplete.tsx](../../frontend/src/shared/maps/components/PlaceAutocomplete.tsx) for custom lookup.
      - `Unresolved`: Highlighted action card embedding `PlaceAutocomplete` so the rider resolves the stop before approval.
    - **Lodging & Checklist Preview:** Editable accommodation cards (type, dates, cost) and expandable checklist categories/items.
-   - **Budget & Deterministic Fuel Split Card:** Clearly renders **RidePlanner Fuel Estimate** (computed from authoritative distance + mileage + fuel price, or explicit *"Pending resolved route"* state) separately from **AI-Suggested Non-Fuel Allocations** (`Accommodation`, `Food`, `TollsAndPermits`, `Miscellaneous`).
+   - **Budget & Deterministic Fuel Split Card:** Clearly renders **RidePlanner Fuel Estimate** (computed from authoritative distance + mileage + fuel price, or explicit **"Pending authoritative route"** / **"Pending vehicle mileage"** badge—never an AI placeholder) separately from **AI-Suggested Non-Fuel Allocations** (`Accommodation`, `Food`, `TollsAndPermits`, `Miscellaneous`).
    - **Conversational Refinement Bar:** Input box (*"Make Day 2 shorter"*, *"Swap night 3 hotel for a campsite"*) calling `POST /api/copilot/drafts/refine` while keeping manual edits synchronized.
 4. **Explicit Approval Gate:**
    - Primary button **"Approve & Create Expedition"** generates/holds a stable `approvalRequestId` (`crypto.randomUUID()`) per draft revision to guarantee idempotency across retries/double-clicks, disables duplicate submissions while `isPending`, invalidates `tripKeys.all`, clears `sessionStorage` draft state, and navigates to `/trips/:tripId`.
@@ -491,29 +515,32 @@ Structured JSON logs (matching Sprint 14's `X-Correlation-ID` pipeline) emit per
 ### 10.3 `sessionStorage` Recovery, Timeouts & Error Fallback
 - **Storage Key:** `rideplanner_copilot_session_v1` in `sessionStorage` storing `{ prompt, draft, approvalRequestId, updatedAt }`.
 - **Save Rules:** Saved on prompt edit (debounced), on draft generation/refinement response, and on any inline draft edit.
-- **Clear Rules:** Cleared **only** upon explicit *"Discard Draft"* action, successful `Approve` navigation to `/trips/:tripId`, or user logout in [AuthProvider.tsx](file:///d:/Coding/RidePlanner/frontend/src/features/auth/context/AuthProvider.tsx#L156-L171).
-- **Per-Request Timeout Override:** Keep `timeout: 15000` in [axios.ts](file:///d:/Coding/RidePlanner/frontend/src/api/axios.ts#L12) untouched; pass `{ timeout: 45000 }` exclusively on `copilotApi.generateDraft` and `copilotApi.refineDraft` (`{ timeout: 20000 }` on `approveDraft`) so client Axios does not abort prematurely before Cloud Run's bounded retry deadline.
-- **Failure UX:** Reuses `normalizeApiError` (`ApiError`) and [ErrorState.tsx](file:///d:/Coding/RidePlanner/frontend/src/shared/ui/ErrorState.tsx) patterns. On `422`/`429`/`503`/`504`, preserves the prompt and any existing draft in `sessionStorage` and presents **"Try Again"** + **"Create Manually Instead"** (pre-populating `/trips/new` with draft/prompt title and dates if available).
+- **Clear Rules:** Cleared **only** upon explicit *"Discard Draft"* action, successful `Approve` navigation to `/trips/:tripId`, or user logout in [AuthProvider.tsx](../../frontend/src/features/auth/context/AuthProvider.tsx#L156-L171).
+- **Per-Request Timeout Override:** Keep `timeout: 15000` in [axios.ts](../../frontend/src/api/axios.ts#L12) untouched; pass operation-specific timeout overrides (initial targets: `{ timeout: 45000 }` on `generateDraft`/`refineDraft`, `{ timeout: 25000 }` on `approveDraft`) so client Axios does not abort prematurely before Cloud Run's bounded orchestration deadline.
+- **Failure UX:** Reuses `normalizeApiError` (`ApiError`) and [ErrorState.tsx](../../frontend/src/shared/ui/ErrorState.tsx) patterns. On `422`/`429`/`503`/`504`, preserves the prompt and any existing draft in `sessionStorage` and presents **"Try Again"** + **"Create Manually Instead"** (pre-populating `/trips/new` with draft/prompt title and dates if available).
 
 ---
 
-## 11. Implementation Phases
+## 11. Suggested Implementation Sequence
+
+The phases below represent a **suggested implementation sequence** rather than an inflexible dependency lock (for example, frontend Copilot UI scaffolding against the agreed `ExpeditionDraft` TypeScript contract or Google Places/Routes infrastructure can progress in parallel once Phase 1 contracts are defined):
 
 1. **Phase 1 — Contract, Domain Prep & Application Abstractions:**
    - Define `ExpeditionDraftDto`, `IExpeditionDraftGenerator`, `IPlaceResolutionService`, `IRouteDistanceService`, and Copilot exception types.
    - Add `Trip.ApprovalIdempotencyKey` + EF Core migration with filtered unique index.
 2. **Phase 2 — Gemini Interactions API Provider:**
-   - Implement `GeminiExpeditionDraftGenerator`, `CopilotSettings`, strict JSON schema payload, single schema-correction retry, token caps, and `Copilot:Enabled` optional config.
-3. **Phase 3 — Server-Side Google Places & Route Distance Resolution:**
-   - Implement `GooglePlacesResolutionService` with separate `GooglePlaces:ServerApiKey`, `IMemoryCache`, `Resolved`/`Ambiguous`/`Unresolved` classification, and deterministic `FuelContext` builder.
+   - Implement `GeminiExpeditionDraftGenerator`, `CopilotSettings`, strict JSON schema payload, single schema-correction retry, token caps, and optional `Copilot:Enabled` config.
+3. **Phase 3 — Server-Side Google Places & Route Distance Services:**
+   - Verify GCP Places API (New) & Routes API pricing/quotas on the existing GCP project; configure restricted `GoogleMapsServer:ApiKey` and budget alerts.
+   - Implement `GooglePlacesResolutionService` (`ResolvePlaceAsync` + `VerifyPlaceByIdAsync`), `GoogleRoutesDistanceService`, `IMemoryCache` caching, and deterministic `FuelContext` builder.
 4. **Phase 4 — Refinement, Resilience, Rate Limiting & ProblemDetails:**
    - Wire `Generate` and `Refine` MediatR handlers, `Retry-After` + exponential backoff + jitter (max 2 retries), separate deadlines, `CopilotGenerate`/`CopilotRefine` user-scoped rate limiters, `422`/`429`/`503`/`504` `ExceptionHandlingMiddleware` mappings, and privacy-safe logging.
-5. **Phase 5 — Atomic Approval & Deterministic Conversion:**
-   - Implement `ApproveExpeditionDraftCommand`, FluentValidation tamper checks, idempotency replay check, `TripStopReconciler`, accommodation/budget/checklist/fuel domain integration inside an execution-strategy transaction, and `CopilotController`.
+5. **Phase 5 — Atomic Approval, Location Verification & Race-Safe Idempotency:**
+   - Implement `ApproveExpeditionDraftCommand`, FluentValidation tamper checks, mandatory approval-time Google Places verification, final-itinerary route/fuel recomputation, unique-constraint race recovery (`23505` → return existing `Trip`), domain conversion, and `CopilotController`.
 6. **Phase 6 — Frontend Copilot Feature & Recovery UX:**
-   - Build `features/copilot/` (API client with per-request timeouts, Zod schemas, `sessionStorage` recovery hook, prompt composer, draft editor, `PlaceAutocomplete` resolution picker, refinement bar, idempotent approval flow), Landing/Dashboard/Trips entry points, and `AuthProvider` logout cleanup.
+   - Build `features/copilot/` (API client with per-request timeouts, Zod schemas, `sessionStorage` recovery hook, prompt composer, indicative progress UI, draft editor, `PlaceAutocomplete` resolution picker, refinement bar, idempotent approval flow), Landing/Dashboard/Trips entry points, and `AuthProvider` logout cleanup.
 7. **Phase 7 — Testing, Hardening & Documentation:**
-   - Complete backend unit/integration/resilience tests and frontend Vitest suites; update configuration docs and environment variable checklists.
+   - Complete backend unit/integration/concurrency/resilience tests and frontend Vitest suites; update deployment/configuration documentation and validate configurable timeout/concurrency/TTL targets.
 
 ---
 
@@ -530,21 +557,23 @@ Structured JSON logs (matching Sprint 14's `X-Correlation-ID` pipeline) emit per
   - Mock `429` with `Retry-After` exceeding remaining deadline fails fast without hanging; non-retryable `400`/`401` fails with 0 retries.
   - Timeout cancellation returns RFC 7807 `504`.
   - App user-scoped rate limiter returns `429` with `Retry-After` and `correlationId`.
-- **Places & Fuel Ownership:**
+- **Places, Route & Fuel Ownership:**
   - Authoritative Places `Resolved`, `Ambiguous` (candidate list), `Unresolved`, and partial-failure drafts (2 resolved + 1 unresolved stop).
-  - Any AI-injected `PlaceId`, coordinates, route distance, or fuel cost is ignored/overwritten by server truth.
-  - Deterministic fuel estimate matches `TripBudget.CalculateFuelEstimate` and stays separated from non-fuel estimates.
-- **Approval, Security & Startup:**
+  - Approval-time `VerifyPlaceByIdAsync` overwrites tampered/forged client `formattedAddress`, `latitude`, and `longitude`; invalid `PlaceId` or unresolved stop is rejected at approval with zero DB writes.
+  - Google Routes API unavailable/timeout sets `FuelContext.Status = PendingRoute` (`null` fuel values) cleanly without falling back to AI/client fuel estimates.
+  - Deterministic fuel estimate recomputed at approval from final verified itinerary matches `TripBudget.CalculateFuelEstimate` and stays separated from non-fuel estimates.
+- **Approval, Concurrency, Security & Startup:**
   - No `Trip` row exists in DB after `Generate` or `Refine`—only after `Approve`.
-  - Tampered approval payload (invalid stop address, out-of-range coordinates, Fuel in nonFuelEstimates) returns `400` with zero partial DB writes (atomic rollback).
-  - Duplicate `Approve` with same `ApprovalRequestId` returns existing `Trip` idempotently; cross-user `ApprovalRequestId` does not leak or collide.
-  - Missing `Copilot` / `GooglePlaces:ServerApiKey` credentials do **not** block startup; manual `POST /api/trips` regression tests continue passing 100%.
+  - Tampered approval payload returns `400`/`422` with zero partial DB writes (atomic rollback).
+  - Duplicate sequential `Approve` with same `ApprovalRequestId` returns existing `Trip` idempotently; cross-user `ApprovalRequestId` does not leak or collide.
+  - **Concurrent-Approval Integration Test:** Parallel `Task.WhenAll` submissions of `POST /api/copilot/drafts/approve` with identical `ApprovalRequestId` and valid draft result in exactly 1 persisted `Trip` row, zero `500` errors, and identical `TripResponse.Id` returned to both callers (verifying unique-constraint race recovery against PostgreSQL/relational test fixture).
+  - Missing `Copilot` / `GoogleMapsServer` credentials do **not** block startup; manual `POST /api/trips` regression tests continue passing 100%.
 
 ### 12.2 Frontend Automated Tests (`Vitest`)
-- Prompt submission, loading state, and `422`/`429`/`503`/`504` error normalization preserving prompt and draft.
+- Prompt submission, indicative loading state, and `422`/`429`/`503`/`504` error normalization preserving prompt and draft.
 - 1-click **"Retry"** and **"Create Manually Instead"** fallback navigation.
 - Inline editing of trip metadata, stops, lodging, non-fuel budget items, and checklists.
-- Unresolved/ambiguous stop resolution via mocked `PlaceAutocomplete` / candidate selection before approval.
+- Unresolved/ambiguous stop resolution via mocked `PlaceAutocomplete` / candidate selection before approval, and explicit pending-route fuel display when route distance is unavailable.
 - Conversational refinement updating `revision` while preserving UX state.
 - `sessionStorage` recovery across simulated unmount/remount (refresh) and guaranteed cleanup on approval and `AuthProvider.logout()`.
 - Duplicate approval submission prevention (`isPending` lock + stable `approvalRequestId`).
@@ -555,10 +584,10 @@ Structured JSON logs (matching Sprint 14's `X-Correlation-ID` pipeline) emit per
 ## 13. Decisions to Validate Before & During Implementation
 
 The following external/environment details are explicitly flagged as **decisions to validate** rather than assumed facts:
-1. **Gemini Interactions API Model & Free-Tier Quota Verification:** Confirm the exact Gemini Interactions API endpoint version, supported JSON-schema strictness flags, and current free-tier RPM/TPM limits for the active project key before setting production rate-limit and timeout constants.
-2. **Server-Side Route Distance Source (`IRouteDistanceService`):** Confirm whether Cloud Run will enable the server-side **Google Routes API** on `GooglePlaces:ServerApiKey` to compute `authoritativeRouteDistanceKm` during `Generate`/`Refine`, or whether `Generate` returns `FuelContext.Status = PendingRoute` and delegates driving route calculation to the existing browser `routeService.ts` before `Approve` / Fuel Calculator invocation.
-3. **Transactional Execution Strategy with EF Core InMemory:** Verify that `ApproveExpeditionDraftCommandHandler` uses an execution strategy / transaction pattern compatible with both Neon PostgreSQL (`NpgsqlRetryingExecutionStrategy`) and the InMemory provider used in `CustomWebApplicationFactory` integration tests.
-4. **Vercel Proxy Timeout Alignment:** Verify Vercel's serverless/edge rewrite timeout ceiling for `/api/*` rewrites to Cloud Run so backend total Copilot deadlines (`30s`–`35s`) never collide with an earlier edge proxy timeout.
+1. **Gemini Interactions API Model & Free-Tier Quota Verification:** Confirm the exact Gemini Interactions API endpoint version, supported JSON-schema strictness flags, and current free-tier RPM/TPM limits for the active project key without enabling paid AI billing.
+2. **Existing GCP Project Google Places (New) & Routes API Enablement & Pricing:** Confirm API enablement, applicable SKUs/pricing tiers, daily/minute quota limits, and billing alerts for Places API (New) and Routes API on the existing billing-linked GCP project prior to implementation.
+3. **Configurable Performance & Timeout Targets:** Validate initial timeout budgets (`15s`/`35s`/`12s`/`30s`/`25s`/`45s`), Places concurrency limit (`SemaphoreSlim(4)`), and `IMemoryCache` TTL (`15 min`) against observed staging latencies and Vercel's `/api/*` rewrite timeout ceiling.
+4. **Concurrent Idempotency Test Fixture:** Confirm test coverage strategy so the unique-index `23505` race recovery test executes against a real PostgreSQL container/database (since EF Core's InMemory provider does not enforce relational unique indexes).
 
 ---
 
@@ -566,10 +595,10 @@ The following external/environment details are explicitly flagged as **decisions
 
 Sprint 15 is **DONE** when all criteria below are verified:
 1. **Structured Generation & Versioned Validation:** Natural-language prompts generate valid `ExpeditionDraft` v1.0 JSON via `IExpeditionDraftGenerator` (`GeminiExpeditionDraftGenerator`) with strict server-side schema validation and at most 1 correction retry.
-2. **Authoritative Places Resolution:** All AI-suggested stops are resolved server-side via `IPlaceResolutionService` using a dedicated server API key; unresolved/ambiguous stops are flagged cleanly and partial resolutions succeed.
+2. **Authoritative Places Resolution & Approval Verification:** All AI-suggested stops are resolved server-side via `IPlaceResolutionService`; ambiguous/unresolved stops are flagged cleanly for review UI resolution; and every submitted stop is verified against Google Places before persistence.
 3. **Interactive Review, Editing & Refinement:** Riders can review and manually edit every draft section, resolve flagged stops via `PlaceAutocomplete`, and optionally refine drafts conversationally; `generate → review → approve` works independently of refinement.
-4. **Explicit Approval & Zero Unapproved Persistence:** No `Trip` or child record is written to PostgreSQL until explicit approval; client-submitted approval payloads are fully re-validated, persisted atomically, and idempotent across duplicate submissions.
-5. **Deterministic Fuel & Budget Separation:** AI never dictates route distances or fuel costs; fuel calculations reuse RidePlanner's `TripBudget.CalculateFuelEstimate` and `UserProfile` defaults, kept cleanly separated from AI non-fuel allocations.
-6. **Resilience, Rate Limits & Graceful Degradation:** Bounded retries (max 2, `Retry-After` + backoff + jitter), strict deadlines, user-scoped rate limits (`429`), RFC 7807 error mappings (`422`/`429`/`503`/`504`), and `sessionStorage` recovery work end-to-end; missing AI credentials do **not** block startup.
+4. **Explicit Approval, Zero Unapproved Persistence & Race-Safe Idempotency:** No `Trip` or child record is written to PostgreSQL until explicit approval; client-submitted approval payloads are fully re-validated, persisted atomically, and idempotent across sequential and concurrent duplicate submissions.
+5. **Deterministic Route & Fuel Ownership:** AI/client route distances and fuel estimates are never trusted; route distance and fuel are recomputed from the final approved itinerary via RidePlanner's `TripBudget.CalculateFuelEstimate`, or explicitly marked `PendingRoute` when unavailable, and kept separated from AI non-fuel allocations.
+6. **Resilience, Rate Limits, GCP Controls & Graceful Degradation:** Bounded retries (max 2, `Retry-After` + backoff + jitter), strict deadlines, user-scoped rate limits (`429`), RFC 7807 error mappings (`422`/`429`/`503`/`504`), GCP Maps key restrictions/quotas/alerts, and `sessionStorage` recovery work end-to-end; missing AI credentials or free-tier unavailability do **not** block startup or require paid AI billing.
 7. **Manual Creation Intact:** Existing manual trip creation (`CreateTripDialog`, `CreateTripPage`, `POST /api/trips`) and all existing cockpit workflows remain 100% functional.
-8. **Quality Gates & Documentation:** All new and existing backend tests and frontend Vitest tests pass in Release/CI with zero ESLint warnings, privacy-safe telemetry verified, and environment variable / deployment documentation updated.
+8. **Quality Gates & Documentation:** All new and existing backend tests (including concurrent-approval coverage) and frontend Vitest tests pass in Release/CI with zero ESLint warnings, privacy-safe telemetry verified, and configuration/deployment documentation updated.
