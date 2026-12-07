@@ -26,6 +26,8 @@ public class Trip : Entity, IAuditableEntity
 
     public DateTimeOffset? CompletedAt { get; private set; }
 
+    public Guid? ApprovalIdempotencyKey { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset UpdatedAt { get; private set; }
@@ -51,7 +53,8 @@ public class Trip : Entity, IAuditableEntity
         string name,
         string? description,
         DateOnly startDate,
-        DateOnly endDate)
+        DateOnly endDate,
+        Guid? approvalIdempotencyKey = null)
     {
         Id = id;
         OwnerUserId = ownerUserId;
@@ -59,6 +62,7 @@ public class Trip : Entity, IAuditableEntity
         Description = description;
         StartDate = startDate;
         EndDate = endDate;
+        ApprovalIdempotencyKey = approvalIdempotencyKey;
         Status = TripStatus.Planning;
         CreatedAt = DateTimeOffset.UtcNow;
         UpdatedAt = DateTimeOffset.UtcNow;
@@ -69,9 +73,10 @@ public class Trip : Entity, IAuditableEntity
         string name,
         string? description,
         DateOnly startDate,
-        DateOnly endDate)
+        DateOnly endDate,
+        Guid? approvalIdempotencyKey = null)
     {
-        Validate(ownerUserId, name, startDate, endDate);
+        Validate(ownerUserId, name, startDate, endDate, approvalIdempotencyKey);
 
         return new Trip(
             Guid.NewGuid(),
@@ -79,7 +84,8 @@ public class Trip : Entity, IAuditableEntity
             name,
             description,
             startDate,
-            endDate);
+            endDate,
+            approvalIdempotencyKey);
     }
 
     public void Update(
@@ -138,10 +144,14 @@ public class Trip : Entity, IAuditableEntity
         Guid ownerUserId,
         string name,
         DateOnly startDate,
-        DateOnly endDate)
+        DateOnly endDate,
+        Guid? approvalIdempotencyKey = null)
     {
         if (ownerUserId == Guid.Empty)
             throw new DomainException("Owner user ID cannot be empty.");
+
+        if (approvalIdempotencyKey.HasValue && approvalIdempotencyKey.Value == Guid.Empty)
+            throw new DomainException("Approval idempotency key cannot be empty.");
 
         Validate(name, startDate, endDate);
     }
