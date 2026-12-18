@@ -145,6 +145,10 @@ public static class DependencyInjection
         services.Configure<CopilotSettings>(configuration.GetSection(CopilotSettings.SectionName));
         services.AddHttpClient<IExpeditionDraftGenerator, GeminiExpeditionDraftGenerator>();
 
+        services.Configure<GoogleMapsServerSettings>(configuration.GetSection(GoogleMapsServerSettings.SectionName));
+        services.AddHttpClient<IPlaceResolutionService, GooglePlacesResolutionService>();
+        services.AddHttpClient<IRouteDistanceService, GoogleRoutesDistanceService>();
+
         services.AddSingleton<ISmtpClientFactory, DefaultSmtpClientFactory>();
 
         if (string.Equals(emailSettings.Provider, "Resend", StringComparison.OrdinalIgnoreCase))
