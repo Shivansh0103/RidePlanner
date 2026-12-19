@@ -1,0 +1,160 @@
+import type { AccommodationType } from "@/features/accommodations/types/accommodation";
+
+export type DraftStopCategory =
+  | "Destination"
+  | "Hotel"
+  | "Fuel"
+  | "Food"
+  | "Break"
+  | "Attraction"
+  | "Checkpoint";
+
+export type PlaceResolutionStatus = "Resolved" | "Ambiguous" | "Unresolved";
+
+export type OverallResolutionStatus = "Resolved" | "Partial" | "Unresolved";
+
+export type FuelContextStatus =
+  | "PendingRoute"
+  | "PendingVehicleProfile"
+  | "Computed";
+
+export type NonFuelBudgetCategory =
+  | "Accommodation"
+  | "Food"
+  | "TollsAndPermits"
+  | "Miscellaneous";
+
+export interface VerifiedPlaceDto {
+  placeId: string;
+  displayName: string;
+  formattedAddress: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface DraftMetadataDto {
+  name: string;
+  description: string | null;
+  startDate: string;
+  endDate: string;
+  currencyCode: string;
+  travelStyle: string | null;
+}
+
+export interface DraftStopDto {
+  draftStopKey: string;
+  sequence: number;
+  dayNumber: number;
+  name: string;
+  searchQuery: string;
+  approximateLocation: string | null;
+  category: DraftStopCategory;
+  arrivalDate: string;
+  departureDate: string;
+  notes: string | null;
+  resolutionStatus: PlaceResolutionStatus;
+  resolvedPlace: VerifiedPlaceDto | null;
+  candidatePlaces: VerifiedPlaceDto[];
+}
+
+export interface DraftAccommodationDto {
+  draftAccommodationKey: string;
+  linkedDraftStopKey: string;
+  name: string;
+  type: AccommodationType;
+  checkInDate: string;
+  checkOutDate: string;
+  estimatedCost: number;
+  bookingNotes: string | null;
+}
+
+export interface DraftBudgetEstimateDto {
+  category: NonFuelBudgetCategory;
+  name: string;
+  estimatedAmount: number;
+}
+
+export interface DraftBudgetAllocationsDto {
+  targetBudget: number | null;
+  nonFuelEstimates: DraftBudgetEstimateDto[];
+}
+
+export interface DraftFuelContextDto {
+  status: FuelContextStatus;
+  authoritativeRouteDistanceKm: number | null;
+  vehicleMileageKmPerLitre: number | null;
+  fuelPricePerLitre: number | null;
+  estimatedFuelLitres: number | null;
+  estimatedFuelCost: number | null;
+  notes: string | null;
+}
+
+export interface DraftChecklistItemDto {
+  title: string;
+  isRequired: boolean;
+}
+
+export interface DraftChecklistCategoryDto {
+  name: string;
+  items: DraftChecklistItemDto[];
+}
+
+export interface DraftChecklistDto {
+  categories: DraftChecklistCategoryDto[];
+}
+
+export interface DraftResolutionSummaryDto {
+  overall: OverallResolutionStatus;
+  resolvedStopCount: number;
+  ambiguousStopCount: number;
+  unresolvedStopCount: number;
+}
+
+export interface DraftWarningDto {
+  code: string;
+  targetKey: string | null;
+  message: string;
+}
+
+export interface ExpeditionDraftDto {
+  schemaVersion: string;
+  draftId: string;
+  revision: number;
+  metadata: DraftMetadataDto;
+  stops: DraftStopDto[];
+  accommodations: DraftAccommodationDto[];
+  budgetAllocations: DraftBudgetAllocationsDto;
+  fuelContext: DraftFuelContextDto;
+  checklist: DraftChecklistDto;
+  resolutionStatus: DraftResolutionSummaryDto;
+  warnings: DraftWarningDto[];
+}
+
+export interface GenerateExpeditionDraftRequest {
+  prompt: string;
+  preferredStartDate?: string | null;
+  targetBudget?: number | null;
+  vehicleMileageKmPerLitre?: number | null;
+  fuelPricePerLitre?: number | null;
+}
+
+export interface RefineExpeditionDraftRequest {
+  currentDraft: ExpeditionDraftDto;
+  instruction: string;
+}
+
+export interface ApproveExpeditionDraftRequest {
+  approvalRequestId: string;
+  draft: ExpeditionDraftDto;
+}
+
+export interface CopilotStatusResponse {
+  enabled: boolean;
+}
+
+export interface CopilotSessionSnapshot {
+  prompt: string;
+  draft: ExpeditionDraftDto | null;
+  approvalRequestId: string | null;
+  updatedAt: string;
+}
