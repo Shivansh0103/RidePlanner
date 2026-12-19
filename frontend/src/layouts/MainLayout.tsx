@@ -1,5 +1,6 @@
 import AddIcon from "@mui/icons-material/Add";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import DescriptionIcon from "@mui/icons-material/Description";
 import ExploreIcon from "@mui/icons-material/Explore";
@@ -76,6 +77,7 @@ export default function MainLayout() {
   // Global Navigation items
   const globalNavItems = [
     { label: "Dashboard", path: "/dashboard", icon: <DashboardIcon fontSize="small" /> },
+    { label: "AI Copilot", path: "/copilot", icon: <AutoAwesomeIcon fontSize="small" /> },
     { label: "Expeditions", path: "/trips", icon: <ExploreIcon fontSize="small" /> },
     ...(targetCockpitTripId
       ? [

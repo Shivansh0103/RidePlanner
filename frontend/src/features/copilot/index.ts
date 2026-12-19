@@ -1,8 +1,13 @@
 export * from "./api/copilotApi";
 export * from "./api/copilotKeys";
+export * from "./components/CopilotDraftReview";
+export * from "./components/CopilotLoadingStepper";
+export * from "./components/CopilotPromptPanel";
+export * from "./constants/copilotPrompts";
 export * from "./hooks/useCopilotMutations";
 export * from "./hooks/useCopilotSession";
 export * from "./hooks/useCopilotStatus";
+export { default as CopilotPage } from "./pages/CopilotPage";
 export * from "./schemas/copilotSchemas";
 export * from "./types/copilot";
 export * from "./utils/copilotStorage";
