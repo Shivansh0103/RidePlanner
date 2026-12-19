@@ -181,6 +181,47 @@ public class Trip : Entity, IAuditableEntity
         }
     }
 
+    public void MergeChecklistCategory(
+        string categoryName,
+        IEnumerable<(string Title, bool IsRequired)> items)
+    {
+        if (string.IsNullOrWhiteSpace(categoryName))
+            throw new DomainException("Checklist category name cannot be empty.");
+
+        var trimmedName = categoryName.Trim();
+        var existingCategory = _checklistCategories.FirstOrDefault(
+            c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+
+        if (existingCategory is null)
+        {
+            var nextOrder = _checklistCategories.Count > 0
+                ? _checklistCategories.Max(c => c.DisplayOrder) + 1
+                : 1;
+            existingCategory = new ChecklistCategory(Id, trimmedName, nextOrder);
+            _checklistCategories.Add(existingCategory);
+        }
+
+        var existingTitles = existingCategory.Items
+            .Select(i => i.Title.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var nextItemOrder = existingCategory.Items.Count > 0
+            ? existingCategory.Items.Max(i => i.DisplayOrder) + 1
+            : 1;
+
+        foreach (var (title, isRequired) in items)
+        {
+            if (string.IsNullOrWhiteSpace(title))
+                continue;
+
+            var trimmedTitle = title.Trim();
+            if (existingTitles.Add(trimmedTitle))
+            {
+                existingCategory.AddItem(trimmedTitle, nextItemOrder++, isCompleted: false, isRequired: isRequired);
+            }
+        }
+    }
+
     private Trip()
     {
         Name = null!;

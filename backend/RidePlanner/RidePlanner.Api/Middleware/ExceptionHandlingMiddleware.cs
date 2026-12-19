@@ -41,6 +41,22 @@ public class ExceptionHandlingMiddleware
             {
                 _logger.LogWarning(exception, "Validation failures: {Count}", validationException.Errors.Count);
             }
+            else if (exception is CopilotInvalidOutputException copilotInvalidEx)
+            {
+                _logger.LogWarning(copilotInvalidEx, "Copilot draft validation failure: {Count}", copilotInvalidEx.Errors.Count);
+            }
+            else if (exception is CopilotRateLimitException)
+            {
+                _logger.LogWarning(exception, "Copilot rate limit exceeded: {Message}", exception.Message);
+            }
+            else if (exception is CopilotUnavailableException)
+            {
+                _logger.LogWarning(exception, "Copilot service unavailable: {Message}", exception.Message);
+            }
+            else if (exception is CopilotTimeoutException)
+            {
+                _logger.LogWarning(exception, "Copilot request timed out: {Message}", exception.Message);
+            }
             else if (exception is DomainException)
             {
                 _logger.LogWarning(exception, "Domain validation exception: {Message}", exception.Message);
@@ -56,6 +72,10 @@ public class ExceptionHandlingMiddleware
                 ConflictException => StatusCodes.Status409Conflict,
                 UnauthorizedException => StatusCodes.Status401Unauthorized,
                 ValidationException => StatusCodes.Status400BadRequest,
+                CopilotInvalidOutputException => StatusCodes.Status422UnprocessableEntity,
+                CopilotRateLimitException => StatusCodes.Status429TooManyRequests,
+                CopilotUnavailableException => StatusCodes.Status503ServiceUnavailable,
+                CopilotTimeoutException => StatusCodes.Status504GatewayTimeout,
                 DomainException => StatusCodes.Status400BadRequest,
                 _ => StatusCodes.Status500InternalServerError
             };
@@ -66,6 +86,10 @@ public class ExceptionHandlingMiddleware
                 ConflictException => "Conflict",
                 UnauthorizedException => "Unauthorized",
                 ValidationException => "One or more validation errors occurred.",
+                CopilotInvalidOutputException => "Unable to Process Expedition Draft",
+                CopilotRateLimitException => "Too Many Requests",
+                CopilotUnavailableException => "AI Copilot Temporarily Unavailable",
+                CopilotTimeoutException => "AI Generation Timed Out",
                 DomainException => "Bad Request",
                 _ => "Internal Server Error"
             };
@@ -76,6 +100,10 @@ public class ExceptionHandlingMiddleware
                 ConflictException => exception.Message,
                 UnauthorizedException => exception.Message,
                 ValidationException => exception.Message,
+                CopilotInvalidOutputException => exception.Message,
+                CopilotRateLimitException => exception.Message,
+                CopilotUnavailableException => exception.Message,
+                CopilotTimeoutException => exception.Message,
                 DomainException => exception.Message,
                 _ => "An unexpected error occurred."
             };
@@ -86,6 +114,10 @@ public class ExceptionHandlingMiddleware
                 StatusCodes.Status409Conflict => "https://tools.ietf.org/html/rfc7231#section-6.5.8",
                 StatusCodes.Status401Unauthorized => "https://tools.ietf.org/html/rfc7235#section-3.1",
                 StatusCodes.Status400BadRequest => "https://tools.ietf.org/html/rfc7231#section-6.5.1",
+                StatusCodes.Status422UnprocessableEntity => "https://tools.ietf.org/html/rfc4918#section-11.2",
+                StatusCodes.Status429TooManyRequests => "https://tools.ietf.org/html/rfc6585#section-4",
+                StatusCodes.Status503ServiceUnavailable => "https://tools.ietf.org/html/rfc7231#section-6.6.4",
+                StatusCodes.Status504GatewayTimeout => "https://tools.ietf.org/html/rfc7231#section-6.6.5",
                 _ => "https://tools.ietf.org/html/rfc7231#section-6.6.1"
             };
 
@@ -103,6 +135,18 @@ public class ExceptionHandlingMiddleware
                 };
                 problemDetails = valProblemDetails;
             }
+            else if (exception is CopilotInvalidOutputException copilotEx && copilotEx.Errors.Count > 0)
+            {
+                var copilotProblemDetails = new HttpValidationProblemDetails(copilotEx.Errors)
+                {
+                    Status = statusCode,
+                    Title = title,
+                    Detail = detail,
+                    Type = type,
+                    Instance = context.Request.Path
+                };
+                problemDetails = copilotProblemDetails;
+            }
             else
             {
                 problemDetails = new ProblemDetails
@@ -113,6 +157,11 @@ public class ExceptionHandlingMiddleware
                     Type = type,
                     Instance = context.Request.Path
                 };
+            }
+
+            if (exception is CopilotRateLimitException rateLimitEx && rateLimitEx.RetryAfterSeconds.HasValue)
+            {
+                context.Response.Headers.RetryAfter = Math.Max(1, rateLimitEx.RetryAfterSeconds.Value).ToString();
             }
 
             var correlationId = context.GetCorrelationId();

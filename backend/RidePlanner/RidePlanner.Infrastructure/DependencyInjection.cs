@@ -126,6 +126,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         services.AddScoped<ITripRepository, TripRepository>();
+        services.AddScoped<ICopilotTripPersistence, CopilotTripPersistence>();
         services.AddScoped<ITripStopRepository, TripStopRepository>();
         services.AddScoped<IChecklistRepository, ChecklistRepository>();
         services.AddScoped<IAccommodationRepository, AccommodationRepository>();
