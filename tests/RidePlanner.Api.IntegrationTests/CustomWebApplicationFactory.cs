@@ -51,6 +51,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 options.ExternalOAuth.PermitLimit = 10000;
                 options.CopilotGenerate.PermitLimit = 10000;
                 options.CopilotRefine.PermitLimit = 10000;
+                options.CopilotDiscuss.PermitLimit = 10000;
             });
         });
     }

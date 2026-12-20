@@ -1,18 +1,20 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RidePlanner.Application.Abstractions.Copilot;
 using RidePlanner.Application.Exceptions;
+using RidePlanner.Application.Features.Copilot.DTOs;
 using RidePlanner.Application.Features.Copilot.Services;
 using RidePlanner.Domain.Enums;
 
 namespace RidePlanner.Infrastructure.Copilot;
 
-public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
+public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, IExpeditionPlanAdvisor
 {
     private const string ProviderName = "Gemini";
 
@@ -72,6 +74,78 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
             inputText: inputText,
             totalTimeoutSeconds: _settings.Gemini.RefineTotalTimeoutSeconds,
             cancellationToken: cancellationToken);
+    }
+
+    public async Task<AiPlanDiscussionResult> DiscussAsync(
+        AiPlanDiscussionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_settings.IsGeminiConfiguredAndEnabled)
+        {
+            throw new CopilotUnavailableException("AI Expedition Copilot is disabled or not configured.");
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        var totalTimeoutSeconds = Math.Max(1, _settings.Gemini.DiscussTotalTimeoutSeconds);
+        var deadlineUtc = DateTimeOffset.UtcNow.AddSeconds(totalTimeoutSeconds);
+        using var totalCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        totalCts.CancelAfter(TimeSpan.FromSeconds(totalTimeoutSeconds));
+
+        var totalRetries = 0;
+        var inputText = BuildDiscussionPrompt(request);
+
+        try
+        {
+            var attempt = await SendWithRetriesAsync(
+                inputText,
+                deadlineUtc,
+                totalCts.Token,
+                cancellationToken,
+                systemInstructionOverride: BuildAdvisorySystemInstruction(),
+                responseSchemaOverride: GeminiInteractionsSchemaBuilder.GetAdvisoryChatSchema());
+
+            totalRetries = attempt.RetryCount;
+            var (reply, suggestedAction, suggestedKind) = ParseAdvisoryReply(attempt.RawText, request.CurrentDraft is not null);
+
+            LogTelemetry(
+                operation: "Discuss",
+                latencyMs: stopwatch.ElapsedMilliseconds,
+                retryCount: totalRetries,
+                schemaCorrectionAttempted: false,
+                inputTokens: attempt.InputTokens,
+                outputTokens: attempt.OutputTokens,
+                outcome: "Success");
+
+            return new AiPlanDiscussionResult(
+                reply,
+                suggestedAction,
+                suggestedKind,
+                ProviderName,
+                _settings.Gemini.Model,
+                totalRetries,
+                attempt.InputTokens,
+                attempt.OutputTokens);
+        }
+        catch (CopilotRateLimitException)
+        {
+            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "429");
+            throw;
+        }
+        catch (CopilotUnavailableException)
+        {
+            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "503");
+            throw;
+        }
+        catch (CopilotTimeoutException)
+        {
+            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "504");
+            throw;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "504");
+            throw new CopilotTimeoutException("AI plan discussion exceeded the configured time budget.");
+        }
     }
 
     private async Task<AiDraftGenerationResult> ExecuteWithSchemaCorrectionAsync(
@@ -186,7 +260,9 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
         string inputText,
         DateTimeOffset deadlineUtc,
         CancellationToken totalToken,
-        CancellationToken callerToken)
+        CancellationToken callerToken,
+        string? systemInstructionOverride = null,
+        JsonElement? responseSchemaOverride = null)
     {
         var maxRetries = Math.Max(0, _settings.Gemini.MaxRetries);
         var endpointUri = BuildEndpointUri();
@@ -209,7 +285,11 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
             HttpResponseMessage? response = null;
             try
             {
-                using var httpRequest = BuildHttpRequest(endpointUri, inputText);
+                using var httpRequest = BuildHttpRequest(
+                    endpointUri,
+                    inputText,
+                    systemInstructionOverride,
+                    responseSchemaOverride);
                 response = await _httpClient.SendAsync(httpRequest, attemptCts.Token);
 
                 if (response.IsSuccessStatusCode)
@@ -279,7 +359,11 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
         throw new CopilotUnavailableException("AI provider is temporarily unavailable.");
     }
 
-    private HttpRequestMessage BuildHttpRequest(Uri endpointUri, string inputText)
+    private HttpRequestMessage BuildHttpRequest(
+        Uri endpointUri,
+        string inputText,
+        string? systemInstructionOverride = null,
+        JsonElement? responseSchemaOverride = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, endpointUri);
         request.Headers.Add("x-goog-api-key", _settings.Gemini.ApiKey.Trim());
@@ -303,12 +387,12 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
         {
             model = _settings.Gemini.Model,
             input = inputText,
-            system_instruction = BuildSystemInstruction(),
+            system_instruction = systemInstructionOverride ?? BuildSystemInstruction(),
             response_format = new
             {
                 type = "text",
                 mime_type = "application/json",
-                schema = GeminiInteractionsSchemaBuilder.GetDraftSchema()
+                schema = responseSchemaOverride ?? GeminiInteractionsSchemaBuilder.GetDraftSchema()
             },
             generation_config = generationConfig,
             store = false
@@ -739,6 +823,112 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
             outputTokens,
             outcome);
     }
+
+    private static (string Reply, string? SuggestedAction, string? SuggestedActionKind) ParseAdvisoryReply(
+        string rawText,
+        bool hasCurrentDraft)
+    {
+        var cleaned = StripMarkdownCodeFence(rawText);
+        try
+        {
+            var envelope = JsonSerializer.Deserialize<AdvisoryReplyEnvelope>(cleaned, JsonOptions);
+            if (envelope is not null && !string.IsNullOrWhiteSpace(envelope.Reply))
+            {
+                var action = string.IsNullOrWhiteSpace(envelope.SuggestedAction)
+                    ? null
+                    : envelope.SuggestedAction.Trim();
+                var kind = action is null
+                    ? null
+                    : hasCurrentDraft ? "Refine" : "Prompt";
+                return (envelope.Reply.Trim(), action, kind);
+            }
+        }
+        catch (JsonException)
+        {
+            // Fall back cleanly to plain advisory prose if schema wrapper was skipped.
+        }
+
+        var plainReply = string.IsNullOrWhiteSpace(cleaned)
+            ? "I couldn't formulate a clear recommendation for that question. Try asking with a bit more route or day context."
+            : cleaned;
+        return (plainReply, null, null);
+    }
+
+    private static string BuildAdvisorySystemInstruction() =>
+        """
+        You are RidePlanner's AI Expedition Advisor helping a rider evaluate feasibility, daily pacing, riding fatigue, buffer days, seasonal conditions, gear, and lodging strategy BEFORE or DURING expedition drafting.
+        Rules:
+        1. Output valid JSON strictly matching the advisory response schema (`reply`, `suggestedAction`, `suggestedActionKind`).
+        2. Give concise, practical, realistic road-trip and motorcycle advice (short paragraphs or bullet points inside `reply`).
+        3. NEVER invent Google PlaceIds or exact street addresses, and NEVER contradict RidePlanner's authoritative distance/fuel numbers when provided in context.
+        4. If suggesting a concrete plan change (like adding a rest day or break stop), put a single crisp 1-sentence instruction in `suggestedAction` and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet). Otherwise leave `suggestedAction` empty and `suggestedActionKind` = `None`.
+        """;
+
+    private static string BuildDiscussionPrompt(AiPlanDiscussionRequest request)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Rider context:");
+        sb.AppendLine($"- Preferred currency: {request.PreferredCurrencyCode}");
+        sb.AppendLine($"- Distance unit: {request.PreferredDistanceUnit}");
+        sb.AppendLine($"- Default vehicle: {request.DefaultVehicleName ?? "Not specified"}");
+        if (request.DefaultFuelEfficiencyKmPerLitre.HasValue)
+        {
+            sb.AppendLine($"- Default mileage: {request.DefaultFuelEfficiencyKmPerLitre.Value:0.#} km/L");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.CurrentPrompt))
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Current prompt in composer: {request.CurrentPrompt}");
+        }
+
+        if (request.CurrentDraft is not null)
+        {
+            var draft = request.CurrentDraft;
+            var totalDays = Math.Max(1, draft.Metadata.EndDate.DayNumber - draft.Metadata.StartDate.DayNumber + 1);
+            sb.AppendLine();
+            sb.AppendLine($"Current expedition draft summary (v{draft.Revision}):");
+            sb.AppendLine($"- Title: {draft.Metadata.Name}");
+            sb.AppendLine($"- Dates: {draft.Metadata.StartDate:yyyy-MM-dd} to {draft.Metadata.EndDate:yyyy-MM-dd} ({totalDays} day(s))");
+            if (draft.FuelContext.AuthoritativeRouteDistanceKm.HasValue)
+            {
+                sb.AppendLine($"- Authoritative route distance: {draft.FuelContext.AuthoritativeRouteDistanceKm.Value:0.#} km");
+            }
+            else
+            {
+                sb.AppendLine($"- Authoritative route distance status: {draft.FuelContext.Status}");
+            }
+
+            if (draft.Stops.Count > 0)
+            {
+                sb.AppendLine("- Stops:");
+                foreach (var stop in draft.Stops.OrderBy(s => s.Sequence))
+                {
+                    sb.AppendLine($"  {stop.Sequence}. Day {stop.DayNumber}: {stop.Name} [{stop.Category}] ({stop.ResolutionStatus})");
+                }
+            }
+        }
+
+        if (request.History.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Recent discussion history:");
+            foreach (var turn in request.History.TakeLast(12))
+            {
+                var speaker = string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "Copilot" : "Rider";
+                sb.AppendLine($"{speaker}: {turn.Content}");
+            }
+        }
+
+        sb.AppendLine();
+        sb.AppendLine($"Rider's latest question: {request.Message}");
+        return sb.ToString();
+    }
+
+    private sealed record AdvisoryReplyEnvelope(
+        string Reply,
+        string? SuggestedAction,
+        string? SuggestedActionKind);
 
     private sealed record GeminiHttpAttemptResult(
         string RawText,

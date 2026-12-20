@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using RidePlanner.Api.Common;
 using RidePlanner.Application.Features.Copilot.Commands.ApproveExpeditionDraft;
+using RidePlanner.Application.Features.Copilot.Commands.DiscussExpeditionPlan;
 using RidePlanner.Application.Features.Copilot.Commands.GenerateExpeditionDraft;
 using RidePlanner.Application.Features.Copilot.Commands.RefineExpeditionDraft;
 using RidePlanner.Application.Features.Copilot.DTOs;
@@ -64,6 +65,22 @@ public sealed class CopilotController : ControllerBase
 
         var draft = await _sender.Send(command, cancellationToken);
         return Ok(draft);
+    }
+
+    [HttpPost("discuss")]
+    [EnableRateLimiting(RateLimitPolicies.CopilotDiscuss)]
+    public async Task<ActionResult<DiscussExpeditionResponse>> DiscussPlan(
+        [FromBody] DiscussExpeditionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new DiscussExpeditionPlanCommand(
+            request.Message,
+            request.History,
+            request.CurrentDraft,
+            request.CurrentPrompt);
+
+        var response = await _sender.Send(command, cancellationToken);
+        return Ok(response);
     }
 
     [HttpPost("drafts/approve")]

@@ -17,5 +17,20 @@ public sealed record ApproveExpeditionDraftRequest(
     Guid ApprovalRequestId,
     ExpeditionDraftDto Draft);
 
+public sealed record CopilotChatTurnDto(
+    string Role,
+    string Content);
+
+public sealed record DiscussExpeditionRequest(
+    string Message,
+    IReadOnlyList<CopilotChatTurnDto>? History = null,
+    ExpeditionDraftDto? CurrentDraft = null,
+    string? CurrentPrompt = null);
+
+public sealed record DiscussExpeditionResponse(
+    string Reply,
+    string? SuggestedAction = null,
+    string? SuggestedActionKind = null);
+
 public sealed record CopilotStatusResponse(
     bool Enabled);

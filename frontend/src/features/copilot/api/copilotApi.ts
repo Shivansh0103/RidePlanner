@@ -4,6 +4,8 @@ import type { Trip } from "@/features/trips/types/trip";
 import type {
   ApproveExpeditionDraftRequest,
   CopilotStatusResponse,
+  DiscussExpeditionRequest,
+  DiscussExpeditionResponse,
   ExpeditionDraftDto,
   GenerateExpeditionDraftRequest,
   RefineExpeditionDraftRequest,
@@ -11,6 +13,7 @@ import type {
 
 export const COPILOT_GENERATE_TIMEOUT_MS = 65000;
 export const COPILOT_REFINE_TIMEOUT_MS = 65000;
+export const COPILOT_DISCUSS_TIMEOUT_MS = 35000;
 export const COPILOT_APPROVE_TIMEOUT_MS = 25000;
 
 export async function getCopilotStatus(): Promise<CopilotStatusResponse> {
@@ -57,6 +60,21 @@ export async function approveExpeditionDraft(
     request,
     {
       timeout: COPILOT_APPROVE_TIMEOUT_MS,
+      signal,
+    }
+  );
+  return response.data;
+}
+
+export async function discussExpeditionPlan(
+  request: DiscussExpeditionRequest,
+  signal?: AbortSignal
+): Promise<DiscussExpeditionResponse> {
+  const response = await apiClient.post<DiscussExpeditionResponse>(
+    "/copilot/discuss",
+    request,
+    {
+      timeout: COPILOT_DISCUSS_TIMEOUT_MS,
       signal,
     }
   );

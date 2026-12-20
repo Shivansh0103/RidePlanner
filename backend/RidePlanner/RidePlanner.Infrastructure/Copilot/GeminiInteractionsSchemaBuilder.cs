@@ -10,8 +10,11 @@ namespace RidePlanner.Infrastructure.Copilot;
 internal static class GeminiInteractionsSchemaBuilder
 {
     private static readonly JsonElement DraftSchema = BuildSchemaElement();
+    private static readonly JsonElement AdvisoryChatSchema = BuildAdvisoryChatSchemaElement();
 
     public static JsonElement GetDraftSchema() => DraftSchema;
+
+    public static JsonElement GetAdvisoryChatSchema() => AdvisoryChatSchema;
 
     private static JsonElement BuildSchemaElement()
     {
@@ -169,6 +172,35 @@ internal static class GeminiInteractionsSchemaBuilder
                 }
             },
             required = new[] { "metadata", "stops", "accommodations", "budgetAllocations", "checklist" }
+        };
+
+        return JsonSerializer.SerializeToElement(schema);
+    }
+
+    private static JsonElement BuildAdvisoryChatSchemaElement()
+    {
+        var schema = new
+        {
+            type = "object",
+            properties = new
+            {
+                reply = new
+                {
+                    type = "string",
+                    description = "Concise, helpful, realistic expedition planning advice tailored to the rider."
+                },
+                suggestedAction = new
+                {
+                    type = "string",
+                    description = "Optional single actionable prompt or refinement instruction the rider can apply with one click, or empty string if no change is needed."
+                },
+                suggestedActionKind = new
+                {
+                    type = "string",
+                    @enum = new[] { "Prompt", "Refine", "None" }
+                }
+            },
+            required = new[] { "reply", "suggestedActionKind" }
         };
 
         return JsonSerializer.SerializeToElement(schema);

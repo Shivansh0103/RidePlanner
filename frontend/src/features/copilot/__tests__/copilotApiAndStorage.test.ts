@@ -6,8 +6,10 @@ import { apiClient } from "@/api/axios";
 import {
   approveExpeditionDraft,
   COPILOT_APPROVE_TIMEOUT_MS,
+  COPILOT_DISCUSS_TIMEOUT_MS,
   COPILOT_GENERATE_TIMEOUT_MS,
   COPILOT_REFINE_TIMEOUT_MS,
+  discussExpeditionPlan,
   generateExpeditionDraft,
   refineExpeditionDraft,
 } from "../api/copilotApi";
@@ -127,6 +129,16 @@ describe("Copilot API timeouts, Zod schemas & sessionStorage recovery", () => {
       "/copilot/drafts/approve",
       { approvalRequestId: "req-123", draft },
       expect.objectContaining({ timeout: COPILOT_APPROVE_TIMEOUT_MS })
+    );
+
+    await discussExpeditionPlan({
+      message: "Are 2 days enough?",
+      history: [],
+    });
+    expect(postSpy).toHaveBeenLastCalledWith(
+      "/copilot/discuss",
+      { message: "Are 2 days enough?", history: [] },
+      expect.objectContaining({ timeout: COPILOT_DISCUSS_TIMEOUT_MS })
     );
   });
 

@@ -1,5 +1,6 @@
 export * from "./api/copilotApi";
 export * from "./api/copilotKeys";
+export * from "./components/CopilotAdvisoryChat";
 export * from "./components/CopilotDraftReview";
 export * from "./components/CopilotLoadingStepper";
 export * from "./components/CopilotPromptPanel";

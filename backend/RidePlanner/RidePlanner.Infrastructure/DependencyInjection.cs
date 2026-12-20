@@ -145,6 +145,7 @@ public static class DependencyInjection
 
         services.Configure<CopilotSettings>(configuration.GetSection(CopilotSettings.SectionName));
         services.AddHttpClient<IExpeditionDraftGenerator, GeminiExpeditionDraftGenerator>();
+        services.AddHttpClient<IExpeditionPlanAdvisor, GeminiExpeditionDraftGenerator>();
 
         services.Configure<GoogleMapsServerSettings>(configuration.GetSection(GoogleMapsServerSettings.SectionName));
         services.AddHttpClient<IPlaceResolutionService, GooglePlacesResolutionService>();

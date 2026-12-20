@@ -1,5 +1,5 @@
 import { COPILOT_SCHEMA_VERSION } from "../schemas/copilotSchemas";
-import type { CopilotSessionSnapshot } from "../types/copilot";
+import type { CopilotChatMessage, CopilotSessionSnapshot } from "../types/copilot";
 
 export const COPILOT_SESSION_STORAGE_KEY = "rideplanner_copilot_session_v1";
 
@@ -28,10 +28,22 @@ export function loadCopilotSession(): CopilotSessionSnapshot | null {
         ? parsed.approvalRequestId
         : null;
 
+    const chatMessages: CopilotChatMessage[] = Array.isArray(parsed.chatMessages)
+      ? parsed.chatMessages.filter(
+          (m): m is CopilotChatMessage =>
+            typeof m === "object" &&
+            m !== null &&
+            (m.role === "user" || m.role === "assistant") &&
+            typeof m.content === "string" &&
+            typeof m.id === "string"
+        )
+      : [];
+
     return {
       prompt,
       draft,
       approvalRequestId,
+      chatMessages,
       updatedAt:
         typeof parsed.updatedAt === "string"
           ? parsed.updatedAt

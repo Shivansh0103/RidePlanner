@@ -488,4 +488,41 @@ public class GeminiExpeditionDraftGeneratorTests
         Assert.False(delayCalled);
         Assert.Contains("high demand", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task DiscussAsync_SendsAdvisorySchema_AndParsesReplyAndSuggestedAction()
+    {
+        var handler = new QueuedHttpMessageHandler();
+        var advisoryPayload = JsonSerializer.Serialize(new
+        {
+            reply = "Delhi to Jaipur is ~280 km each way, so 2 days works well if you start around 6 AM.",
+            suggestedAction = "Include a breakfast stop at Behror and a buffer afternoon at Nahargarh Fort.",
+            suggestedActionKind = "Prompt"
+        });
+        handler.EnqueueResponse(HttpStatusCode.OK, WrapInInteractionsStepsResponse(advisoryPayload, 85, 130));
+
+        var generator = new GeminiExpeditionDraftGenerator(
+            new HttpClient(handler),
+            Options.Create(CreateEnabledSettings()),
+            NullLogger<GeminiExpeditionDraftGenerator>.Instance,
+            (_, _) => Task.CompletedTask,
+            () => 0.5);
+
+        var result = await generator.DiscussAsync(new AiPlanDiscussionRequest(
+            Message: "Are 2 days enough for Delhi to Jaipur?",
+            History: [new AiChatTurn("user", "Thinking about riding on my Scrambler 400X.")],
+            CurrentDraft: null,
+            CurrentPrompt: "Create a 2 day Delhi to Jaipur ride",
+            PreferredCurrencyCode: "INR",
+            PreferredDistanceUnit: DistanceUnit.Kilometers,
+            DefaultVehicleName: "Scrambler 400X",
+            DefaultFuelEfficiencyKmPerLitre: 28m));
+
+        Assert.Single(handler.Requests);
+        Assert.Contains("Are 2 days enough for Delhi to Jaipur?", handler.RequestBodies[0]);
+        Assert.Contains("Scrambler 400X", handler.RequestBodies[0]);
+        Assert.Contains("280 km", result.Reply);
+        Assert.Equal("Prompt", result.SuggestedActionKind);
+        Assert.Contains("Nahargarh", result.SuggestedAction);
+    }
 }

@@ -196,6 +196,20 @@ public static class RateLimitingExtensions
                         AutoReplenishment = true
                     });
             });
+
+            options.AddPolicy(RateLimitPolicies.CopilotDiscuss, httpContext =>
+            {
+                var settings = GetCurrentSettings(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    ResolveUserPartitionKey(httpContext, environment),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.CopilotDiscuss.PermitLimit,
+                        Window = TimeSpan.FromSeconds(settings.CopilotDiscuss.WindowSeconds),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
         });
 
         return services;

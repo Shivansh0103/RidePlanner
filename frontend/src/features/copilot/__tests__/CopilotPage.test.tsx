@@ -289,7 +289,7 @@ describe("CopilotPage end-to-end flow", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/DRAFT v1/i)).toBeInTheDocument();
+      expect(screen.getByText(/^DRAFT v1$/)).toBeInTheDocument();
     });
 
     // Approval blocked while stop-2 is Ambiguous
@@ -306,7 +306,7 @@ describe("CopilotPage end-to-end flow", () => {
     fireEvent.click(screen.getByRole("button", { name: /refine draft/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/DRAFT v2/i)).toBeInTheDocument();
+      expect(screen.getByText(/^DRAFT v2$/)).toBeInTheDocument();
     });
 
     // Resolve ambiguous stop using candidate chip
@@ -344,4 +344,46 @@ describe("CopilotPage end-to-end flow", () => {
 
     expect(sessionStorage.getItem(COPILOT_SESSION_STORAGE_KEY)).toBeNull();
   }, 15000);
+
+  it("supports advisory plan chat before generating and applies suggested prompt", async () => {
+    vi.spyOn(copilotApi, "getCopilotStatus").mockResolvedValue({
+      enabled: true,
+    });
+    const discussSpy = vi
+      .spyOn(copilotApi, "discussExpeditionPlan")
+      .mockResolvedValue({
+        reply: "2 days covers ~560 km round trip cleanly if you leave by 6 AM.",
+        suggestedAction: "Start at 6 AM with a breakfast stop in Neemrana.",
+        suggestedActionKind: "Prompt",
+      });
+
+    renderCopilotPage();
+
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText(/discuss plan with copilot/i)
+      ).toBeEnabled();
+    });
+
+    fireEvent.change(screen.getByLabelText(/discuss plan with copilot/i), {
+      target: { value: "Are 2 days enough for Delhi to Jaipur?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /ask ai/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/560 km round trip/i)).toBeInTheDocument();
+    });
+    expect(discussSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /use in expedition prompt/i })
+    );
+
+    expect(screen.getByLabelText(/expedition prompt/i)).toHaveValue(
+      "Start at 6 AM with a breakfast stop in Neemrana."
+    );
+    expect(
+      sessionStorage.getItem(COPILOT_SESSION_STORAGE_KEY)
+    ).toContain("Are 2 days enough for Delhi to Jaipur?");
+  }, 10000);
 });

@@ -5,6 +5,9 @@ export const COPILOT_MIN_PROMPT_LENGTH = 10;
 export const COPILOT_MAX_PROMPT_LENGTH = 1500;
 export const COPILOT_MIN_INSTRUCTION_LENGTH = 3;
 export const COPILOT_MAX_INSTRUCTION_LENGTH = 600;
+export const COPILOT_MIN_CHAT_LENGTH = 2;
+export const COPILOT_MAX_CHAT_LENGTH = 800;
+export const COPILOT_MAX_CHAT_HISTORY = 16;
 
 export const generatePromptSchema = z.object({
   prompt: z
@@ -48,6 +51,20 @@ export const refineInstructionSchema = z.object({
     .max(
       COPILOT_MAX_INSTRUCTION_LENGTH,
       `Refinement instruction cannot exceed ${COPILOT_MAX_INSTRUCTION_LENGTH} characters.`
+    ),
+});
+
+export const discussMessageSchema = z.object({
+  message: z
+    .string()
+    .trim()
+    .min(
+      COPILOT_MIN_CHAT_LENGTH,
+      `Enter at least ${COPILOT_MIN_CHAT_LENGTH} characters to ask Copilot.`
+    )
+    .max(
+      COPILOT_MAX_CHAT_LENGTH,
+      `Question cannot exceed ${COPILOT_MAX_CHAT_LENGTH} characters.`
     ),
 });
 

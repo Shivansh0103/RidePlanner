@@ -152,9 +152,39 @@ export interface CopilotStatusResponse {
   enabled: boolean;
 }
 
+export type CopilotChatRole = "user" | "assistant";
+
+export interface CopilotChatTurnDto {
+  role: CopilotChatRole;
+  content: string;
+}
+
+export interface CopilotChatMessage {
+  id: string;
+  role: CopilotChatRole;
+  content: string;
+  suggestedAction?: string | null;
+  suggestedActionKind?: "Prompt" | "Refine" | null;
+  createdAt: string;
+}
+
+export interface DiscussExpeditionRequest {
+  message: string;
+  history: CopilotChatTurnDto[];
+  currentDraft?: ExpeditionDraftDto | null;
+  currentPrompt?: string | null;
+}
+
+export interface DiscussExpeditionResponse {
+  reply: string;
+  suggestedAction?: string | null;
+  suggestedActionKind?: "Prompt" | "Refine" | null;
+}
+
 export interface CopilotSessionSnapshot {
   prompt: string;
   draft: ExpeditionDraftDto | null;
   approvalRequestId: string | null;
+  chatMessages?: CopilotChatMessage[];
   updatedAt: string;
 }

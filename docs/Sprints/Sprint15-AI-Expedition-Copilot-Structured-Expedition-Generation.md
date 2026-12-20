@@ -105,6 +105,7 @@ To keep implementation boundaries unambiguous, the table below separates **verif
   - Deterministic route distance and fuel calculation separated from AI non-fuel allocations.
 - **Supporting Capabilities:**
   - Conversational draft refinement (`POST /api/copilot/drafts/refine`) — *note: `generate → review → approve` must function completely independently even if the user never refines*.
+  - Ephemeral Advisory Plan Chat (`POST /api/copilot/discuss`, added during Sprint 15 execution) so riders can ask pre-draft or post-draft feasibility/pacing questions grounded in RidePlanner's draft context without DB writes, with optional 1-click prompt/refinement handoff.
   - Bounded retries (`Retry-After`, exponential backoff + jitter), strict per-attempt and total deadlines, token/prompt/stop caps, and single-retry schema correction.
   - User-scoped rate limiting (`429`) and RFC 7807 `ProblemDetails` mapping (`422`, `429`, `503`, `504`).
   - `sessionStorage` prompt/draft persistence across failures and browser refreshes.

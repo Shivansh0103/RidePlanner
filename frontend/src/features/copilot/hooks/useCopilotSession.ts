@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { ExpeditionDraftDto } from "../types/copilot";
+import type { CopilotChatMessage, ExpeditionDraftDto } from "../types/copilot";
 import {
   clearCopilotSession,
   loadCopilotSession,
@@ -19,6 +19,7 @@ export function useCopilotSession(initialPromptFromRoute?: string) {
     prompt: string;
     draft: ExpeditionDraftDto | null;
     approvalRequestId: string | null;
+    chatMessages: CopilotChatMessage[];
   }>(() => {
     const saved = loadCopilotSession();
     const routePrompt = initialPromptFromRoute?.trim() ?? "";
@@ -27,11 +28,12 @@ export function useCopilotSession(initialPromptFromRoute?: string) {
       prompt: routePrompt || saved?.prompt || "",
       draft: saved?.draft ?? null,
       approvalRequestId: saved?.approvalRequestId ?? (saved?.draft ? createApprovalId() : null),
+      chatMessages: saved?.chatMessages ?? [],
     };
   });
 
   useEffect(() => {
-    if (!state.prompt && !state.draft) {
+    if (!state.prompt && !state.draft && state.chatMessages.length === 0) {
       return;
     }
 
@@ -39,6 +41,7 @@ export function useCopilotSession(initialPromptFromRoute?: string) {
       prompt: state.prompt,
       draft: state.draft,
       approvalRequestId: state.approvalRequestId,
+      chatMessages: state.chatMessages,
       updatedAt: new Date().toISOString(),
     });
   }, [state]);
@@ -77,6 +80,34 @@ export function useCopilotSession(initialPromptFromRoute?: string) {
     []
   );
 
+  const appendChatMessages = useCallback((messages: CopilotChatMessage[]) => {
+    setState((prev) => ({
+      ...prev,
+      chatMessages: [...prev.chatMessages, ...messages].slice(-16),
+    }));
+  }, []);
+
+  const clearChat = useCallback(() => {
+    setState((prev) => {
+      const next = {
+        ...prev,
+        chatMessages: [] as CopilotChatMessage[],
+      };
+      if (!next.prompt && !next.draft) {
+        clearCopilotSession();
+      } else {
+        saveCopilotSession({
+          prompt: next.prompt,
+          draft: next.draft,
+          approvalRequestId: next.approvalRequestId,
+          chatMessages: [],
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      return next;
+    });
+  }, []);
+
   const discardDraft = useCallback(() => {
     setState((prev) => {
       const next = {
@@ -84,13 +115,14 @@ export function useCopilotSession(initialPromptFromRoute?: string) {
         draft: null,
         approvalRequestId: null,
       };
-      if (!next.prompt) {
+      if (!next.prompt && next.chatMessages.length === 0) {
         clearCopilotSession();
       } else {
         saveCopilotSession({
           prompt: next.prompt,
           draft: null,
           approvalRequestId: null,
+          chatMessages: next.chatMessages,
           updatedAt: new Date().toISOString(),
         });
       }
@@ -104,6 +136,7 @@ export function useCopilotSession(initialPromptFromRoute?: string) {
       prompt: "",
       draft: null,
       approvalRequestId: null,
+      chatMessages: [],
     });
   }, []);
 
@@ -111,9 +144,12 @@ export function useCopilotSession(initialPromptFromRoute?: string) {
     prompt: state.prompt,
     draft: state.draft,
     approvalRequestId: state.approvalRequestId,
+    chatMessages: state.chatMessages,
     setPrompt,
     setDraft,
     updateDraft,
+    appendChatMessages,
+    clearChat,
     discardDraft,
     clearAll,
   };

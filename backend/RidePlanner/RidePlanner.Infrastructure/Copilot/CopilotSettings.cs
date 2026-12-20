@@ -36,6 +36,8 @@ public sealed class GeminiSettings
 
     public int RefineTotalTimeoutSeconds { get; set; } = 45;
 
+    public int DiscussTotalTimeoutSeconds { get; set; } = 30;
+
     public int MaxRetries { get; set; } = 2;
 
     public int BaseRetryDelayMs { get; set; } = 500;

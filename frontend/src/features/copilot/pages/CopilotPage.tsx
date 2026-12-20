@@ -17,17 +17,22 @@ import { ApiError } from "@/api/types";
 import { useProfile } from "@/features/profile";
 import { BreadcrumbsBar } from "@/shared/components";
 
+import { CopilotAdvisoryChat } from "../components/CopilotAdvisoryChat";
 import { CopilotDraftReview } from "../components/CopilotDraftReview";
 import { CopilotLoadingStepper } from "../components/CopilotLoadingStepper";
 import { CopilotPromptPanel } from "../components/CopilotPromptPanel";
 import {
   useApproveExpeditionDraft,
+  useDiscussExpeditionPlan,
   useGenerateExpeditionDraft,
   useRefineExpeditionDraft,
 } from "../hooks/useCopilotMutations";
 import { useCopilotSession } from "../hooks/useCopilotSession";
 import { useCopilotStatus } from "../hooks/useCopilotStatus";
-import type { GenerateExpeditionDraftRequest } from "../types/copilot";
+import type {
+  CopilotChatMessage,
+  GenerateExpeditionDraftRequest,
+} from "../types/copilot";
 
 interface CopilotLocationState {
   initialPrompt?: string;
@@ -45,9 +50,12 @@ export default function CopilotPage() {
     prompt,
     draft,
     approvalRequestId,
+    chatMessages,
     setPrompt,
     setDraft,
     updateDraft,
+    appendChatMessages,
+    clearChat,
     discardDraft,
     clearAll,
   } = useCopilotSession(routeState?.initialPrompt);
@@ -55,6 +63,7 @@ export default function CopilotPage() {
   const generateMutation = useGenerateExpeditionDraft();
   const refineMutation = useRefineExpeditionDraft();
   const approveMutation = useApproveExpeditionDraft();
+  const discussMutation = useDiscussExpeditionPlan();
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const isApprovingRef = useRef(false);
@@ -65,6 +74,7 @@ export default function CopilotPage() {
   >(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorCanRetry, setErrorCanRetry] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
 
   const isCopilotEnabled = statusData?.enabled ?? true;
 
@@ -182,6 +192,62 @@ export default function CopilotPage() {
   const handleCancelActiveRequest = () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+  };
+
+  const handleDiscuss = async (message: string) => {
+    setChatError(null);
+    const now = new Date().toISOString();
+    const userMessage: CopilotChatMessage = {
+      id: `user-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      role: "user",
+      content: message,
+      createdAt: now,
+    };
+
+    const historyPayload = chatMessages.slice(-12).map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
+    try {
+      const response = await discussMutation.mutateAsync({
+        request: {
+          message,
+          history: historyPayload,
+          currentDraft: draft,
+          currentPrompt: draft ? null : prompt.trim() || null,
+        },
+      });
+
+      const assistantMessage: CopilotChatMessage = {
+        id: `assistant-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+        role: "assistant",
+        content: response.reply,
+        suggestedAction: response.suggestedAction ?? null,
+        suggestedActionKind: response.suggestedActionKind ?? null,
+        createdAt: new Date().toISOString(),
+      };
+
+      appendChatMessages([userMessage, assistantMessage]);
+    } catch (err) {
+      setChatError(extractFriendlyError(err));
+    }
+  };
+
+  const handleApplySuggestedAction = (
+    actionText: string,
+    kind: "Prompt" | "Refine"
+  ) => {
+    if (kind === "Refine" && draft) {
+      void handleRefine(actionText);
+      return;
+    }
+
+    const existing = prompt.trim();
+    const updatedPrompt = existing
+      ? `${existing}\n\nNote: ${actionText}`.slice(0, 1500)
+      : actionText.slice(0, 1500);
+    setPrompt(updatedPrompt);
   };
 
   const handleRetryLastFailed = () => {
@@ -342,6 +408,24 @@ export default function CopilotPage() {
             defaultCurrencyCode={profile?.preferredCurrencyCode ?? "INR"}
             defaultVehicleName={profile?.defaultVehicleName}
             defaultMileage={profile?.defaultFuelEfficiencyKmPerLitre}
+          />
+        )}
+
+        {!isGeneratingOrRefining && (
+          <CopilotAdvisoryChat
+            messages={chatMessages}
+            draft={draft}
+            isCopilotEnabled={isCopilotEnabled}
+            isSending={discussMutation.isPending}
+            isBusyWithDraft={
+              generateMutation.isPending ||
+              refineMutation.isPending ||
+              approveMutation.isPending
+            }
+            chatError={chatError}
+            onSendMessage={handleDiscuss}
+            onApplySuggestedAction={handleApplySuggestedAction}
+            onClearChat={clearChat}
           />
         )}
       </Stack>

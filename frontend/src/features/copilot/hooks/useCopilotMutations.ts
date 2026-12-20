@@ -6,6 +6,7 @@ import { tripKeys } from "@/features/trips/api/tripKeys";
 import * as copilotApi from "../api/copilotApi";
 import type {
   ApproveExpeditionDraftRequest,
+  DiscussExpeditionRequest,
   GenerateExpeditionDraftRequest,
   RefineExpeditionDraftRequest,
 } from "../types/copilot";
@@ -52,5 +53,17 @@ export function useApproveExpeditionDraft() {
       queryClient.invalidateQueries({ queryKey: tripKeys.all });
       toast.success("Expedition created! Welcome to your cockpit.");
     },
+  });
+}
+
+export function useDiscussExpeditionPlan() {
+  return useMutation({
+    mutationFn: ({
+      request,
+      signal,
+    }: {
+      request: DiscussExpeditionRequest;
+      signal?: AbortSignal;
+    }) => copilotApi.discussExpeditionPlan(request, signal),
   });
 }

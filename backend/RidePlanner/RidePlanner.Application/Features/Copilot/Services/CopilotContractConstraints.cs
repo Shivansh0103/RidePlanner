@@ -7,6 +7,10 @@ public static class CopilotContractConstraints
     public const int MaxPromptLength = 1500;
     public const int MinInstructionLength = 3;
     public const int MaxInstructionLength = 600;
+    public const int MinChatMessageLength = 2;
+    public const int MaxChatMessageLength = 800;
+    public const int MaxChatHistoryMessages = 16;
+    public const int MaxChatHistoryContentLength = 1500;
     public const int MaxTripDurationDays = 30;
     public const int MinStops = 1;
     public const int MaxStops = 25;

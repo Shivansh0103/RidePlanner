@@ -30,10 +30,11 @@ public class CopilotEndpointIntegrationTests : IClassFixture<CustomWebApplicatio
         _factory = factory;
     }
 
-    private sealed class FakeDraftGenerator : IExpeditionDraftGenerator
+    private sealed class FakeDraftGenerator : IExpeditionDraftGenerator, IExpeditionPlanAdvisor
     {
         public Func<AiDraftGenerationRequest, Task<AiDraftGenerationResult>>? GenerateOverride { get; set; }
         public Func<AiDraftRefinementRequest, Task<AiDraftGenerationResult>>? RefineOverride { get; set; }
+        public Func<AiPlanDiscussionRequest, Task<AiPlanDiscussionResult>>? DiscussOverride { get; set; }
 
         public Task<AiDraftGenerationResult> GenerateAsync(
             AiDraftGenerationRequest request,
@@ -73,6 +74,26 @@ public class CopilotEndpointIntegrationTests : IClassFixture<CustomWebApplicatio
                 Metadata = request.CurrentDraft.Metadata with { Name = "Refined Delhi to Manali" }
             };
             return Task.FromResult(new AiDraftGenerationResult(refined, "Gemini", "gemini-2.5-flash", 0, false, 120, 320));
+        }
+
+        public Task<AiPlanDiscussionResult> DiscussAsync(
+            AiPlanDiscussionRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            if (DiscussOverride is not null)
+            {
+                return DiscussOverride(request);
+            }
+
+            return Task.FromResult(new AiPlanDiscussionResult(
+                Reply: "2 days gives ~560 km round trip, totally feasible with an early 6 AM departure.",
+                SuggestedAction: "Extend to 3 days if you also want to visit Ajmer.",
+                SuggestedActionKind: request.CurrentDraft is null ? "Prompt" : "Refine",
+                ProviderName: "Gemini",
+                ModelName: "gemini-3.6-flash",
+                RetryCount: 0,
+                InputTokens: 80,
+                OutputTokens: 95));
         }
     }
 
@@ -136,10 +157,13 @@ public class CopilotEndpointIntegrationTests : IClassFixture<CustomWebApplicatio
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IExpeditionDraftGenerator>();
+                services.RemoveAll<IExpeditionPlanAdvisor>();
                 services.RemoveAll<IPlaceResolutionService>();
                 services.RemoveAll<IRouteDistanceService>();
 
-                services.AddSingleton<IExpeditionDraftGenerator>(generator ?? new FakeDraftGenerator());
+                var fakeGenerator = generator ?? new FakeDraftGenerator();
+                services.AddSingleton<IExpeditionDraftGenerator>(fakeGenerator);
+                services.AddSingleton<IExpeditionPlanAdvisor>(fakeGenerator);
                 services.AddSingleton<IPlaceResolutionService>(new FakePlaceResolutionService());
                 services.AddSingleton<IRouteDistanceService>(new FakeRouteDistanceService());
 
@@ -338,5 +362,39 @@ public class CopilotEndpointIntegrationTests : IClassFixture<CustomWebApplicatio
         var blocked = await client.PostAsJsonAsync("/api/copilot/drafts/generate", req);
         Assert.Equal(HttpStatusCode.TooManyRequests, blocked.StatusCode);
         Assert.True(blocked.Headers.Contains("Retry-After"));
+    }
+
+    [Fact]
+    public async Task Discuss_Authenticated_ReturnsAdvisoryReplyWithoutPersistingTrips()
+    {
+        var client = CreateConfiguredClient();
+        await RegisterAndAuthenticateAsync(client);
+
+        var res = await client.PostAsJsonAsync(
+            "/api/copilot/discuss",
+            new DiscussExpeditionRequest(
+                Message: "Are 2 days enough for Delhi to Jaipur?",
+                History: [new CopilotChatTurnDto("user", "Riding a Triumph Scrambler 400X")],
+                CurrentPrompt: "2 day Delhi to Jaipur ride"));
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var payload = await res.Content.ReadFromJsonAsync<DiscussExpeditionResponse>(ApiJsonOptions);
+        Assert.NotNull(payload);
+        Assert.Contains("560 km", payload!.Reply);
+        Assert.Equal("Prompt", payload.SuggestedActionKind);
+
+        var trips = await client.GetFromJsonAsync<List<TripResponse>>("/api/trips", ApiJsonOptions);
+        Assert.Empty(trips!);
+    }
+
+    [Fact]
+    public async Task Discuss_Unauthenticated_Returns401()
+    {
+        var client = CreateConfiguredClient();
+        var res = await client.PostAsJsonAsync(
+            "/api/copilot/discuss",
+            new DiscussExpeditionRequest("Are 2 days enough for Delhi to Jaipur?"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
     }
 }
