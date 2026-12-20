@@ -224,6 +224,13 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
                 }
 
                 var statusCode = response.StatusCode;
+                var providerMessage = await ReadSafeProviderErrorMessageAsync(response, attemptCts.Token);
+                _logger.LogWarning(
+                    "Gemini request failed with HTTP {StatusCode} on model {Model}. ProviderError={ProviderError}",
+                    (int)statusCode,
+                    _settings.Gemini.Model,
+                    providerMessage ?? "none");
+
                 if (!IsRetryableStatusCode(statusCode))
                 {
                     if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
@@ -231,16 +238,17 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
                         throw new CopilotUnavailableException("AI provider rejected the configured credentials.");
                     }
 
+                    var suffix = string.IsNullOrWhiteSpace(providerMessage) ? string.Empty : $" ({providerMessage})";
                     throw new CopilotInvalidOutputException(
-                        $"AI provider rejected the request with status {(int)statusCode}.");
+                        $"AI provider rejected the request with status {(int)statusCode}.{suffix}");
                 }
 
                 if (attempt == maxRetries)
                 {
-                    ThrowExhaustedException(statusCode, ExtractRetryAfterSeconds(response));
+                    ThrowExhaustedException(statusCode, ExtractRetryAfterSeconds(response), providerMessage);
                 }
 
-                var delay = ComputeRetryDelay(response, attempt, deadlineUtc, statusCode);
+                var delay = ComputeRetryDelay(response, attempt, deadlineUtc, statusCode, providerMessage);
                 await _delayAsync(delay, totalToken);
             }
             catch (HttpRequestException) when (attempt < maxRetries)
@@ -276,6 +284,21 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
         var request = new HttpRequestMessage(HttpMethod.Post, endpointUri);
         request.Headers.Add("x-goog-api-key", _settings.Gemini.ApiKey.Trim());
 
+        var generationConfig = new Dictionary<string, object>
+        {
+            ["max_output_tokens"] = _settings.Gemini.MaxOutputTokens
+        };
+
+        if (_settings.Gemini.Temperature.HasValue)
+        {
+            generationConfig["temperature"] = _settings.Gemini.Temperature.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settings.Gemini.ThinkingLevel))
+        {
+            generationConfig["thinking_level"] = _settings.Gemini.ThinkingLevel.Trim();
+        }
+
         var payload = new
         {
             model = _settings.Gemini.Model,
@@ -287,16 +310,45 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
                 mime_type = "application/json",
                 schema = GeminiInteractionsSchemaBuilder.GetDraftSchema()
             },
-            generation_config = new
-            {
-                temperature = _settings.Gemini.Temperature,
-                max_output_tokens = _settings.Gemini.MaxOutputTokens
-            },
+            generation_config = generationConfig,
             store = false
         };
 
         request.Content = JsonContent.Create(payload);
         return request;
+    }
+
+    private static async Task<string?> ReadSafeProviderErrorMessageAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var raw = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.TryGetProperty("error", out var errorObj) &&
+                errorObj.ValueKind == JsonValueKind.Object &&
+                errorObj.TryGetProperty("message", out var msgElem) &&
+                msgElem.ValueKind == JsonValueKind.String)
+            {
+                var msg = msgElem.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(msg))
+                {
+                    return msg.Length <= 220 ? msg : msg[..220] + "...";
+                }
+            }
+        }
+        catch
+        {
+            // Ignore malformed or unreadable error body; status code alone still drives error mapping.
+        }
+
+        return null;
     }
 
     private Uri BuildEndpointUri()
@@ -313,25 +365,35 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
         HttpResponseMessage response,
         int attempt,
         DateTimeOffset deadlineUtc,
-        HttpStatusCode statusCode)
+        HttpStatusCode statusCode,
+        string? providerMessage = null)
     {
         var retryAfterSeconds = ExtractRetryAfterSeconds(response);
         if (retryAfterSeconds.HasValue)
         {
             var retryAfterDelay = TimeSpan.FromSeconds(retryAfterSeconds.Value);
             var remaining = deadlineUtc - DateTimeOffset.UtcNow;
-            if (retryAfterDelay >= remaining)
+            var minNextAttemptWindow = TimeSpan.FromSeconds(
+                Math.Min(10, Math.Max(1, _settings.Gemini.PerAttemptTimeoutSeconds)));
+
+            // If waiting for Retry-After leaves too little time for a real retry attempt,
+            // fail fast with 503/429 instead of sleeping and blowing the total deadline with 504.
+            if (retryAfterDelay + minNextAttemptWindow >= remaining)
             {
-                ThrowExhaustedException(statusCode, retryAfterSeconds);
+                ThrowExhaustedException(statusCode, retryAfterSeconds, providerMessage);
             }
 
             return retryAfterDelay;
         }
 
-        return ComputeBackoffDelay(attempt, deadlineUtc, statusCode);
+        return ComputeBackoffDelay(attempt, deadlineUtc, statusCode, providerMessage);
     }
 
-    private TimeSpan ComputeBackoffDelay(int attempt, DateTimeOffset deadlineUtc, HttpStatusCode statusCode)
+    private TimeSpan ComputeBackoffDelay(
+        int attempt,
+        DateTimeOffset deadlineUtc,
+        HttpStatusCode statusCode,
+        string? providerMessage = null)
     {
         var baseMs = Math.Max(50, _settings.Gemini.BaseRetryDelayMs);
         var exponentialMs = baseMs * Math.Pow(2, attempt);
@@ -347,7 +409,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
                 throw new CopilotTimeoutException("AI expedition generation exceeded the total request deadline.");
             }
 
-            ThrowExhaustedException(statusCode, null);
+            ThrowExhaustedException(statusCode, null, providerMessage);
         }
 
         return delay;
@@ -381,17 +443,23 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator
             or HttpStatusCode.BadGateway
             or HttpStatusCode.GatewayTimeout;
 
-    private static void ThrowExhaustedException(HttpStatusCode statusCode, int? retryAfterSeconds)
+    private static void ThrowExhaustedException(
+        HttpStatusCode statusCode,
+        int? retryAfterSeconds,
+        string? providerMessage = null)
     {
         if (statusCode == HttpStatusCode.TooManyRequests)
         {
-            throw new CopilotRateLimitException(
-                "AI provider capacity or rate limit reached. Please wait and try again.",
-                retryAfterSeconds);
+            var rateMsg = string.IsNullOrWhiteSpace(providerMessage)
+                ? "AI provider capacity or rate limit reached. Please wait and try again."
+                : $"AI provider capacity or rate limit reached ({providerMessage}).";
+            throw new CopilotRateLimitException(rateMsg, retryAfterSeconds);
         }
 
-        throw new CopilotUnavailableException(
-            "AI provider is currently experiencing high demand (service unavailable). Please retry or create your trip manually.");
+        var unavailableMsg = string.IsNullOrWhiteSpace(providerMessage)
+            ? "AI provider is currently experiencing high demand (service unavailable). Please retry or create your trip manually."
+            : $"AI provider is currently experiencing high demand: {providerMessage}";
+        throw new CopilotUnavailableException(unavailableMsg);
     }
 
     private static (string Text, int? InputTokens, int? OutputTokens) ParseInteractionsEnvelope(string responseJson)

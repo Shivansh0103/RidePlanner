@@ -455,4 +455,37 @@ public class GeminiExpeditionDraftGeneratorTests
         Assert.Equal(200, result.InputTokens);
         Assert.Equal(350, result.OutputTokens);
     }
+
+    [Fact]
+    public async Task GenerateAsync_When503RetryAfterLeavesInsufficientAttemptHeadroom_FailsFastWith503Unavailable()
+    {
+        var handler = new QueuedHttpMessageHandler();
+        handler.EnqueueResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"error":{"code":503,"message":"gemini-3.6-flash is currently experiencing high demand."}}""",
+            retryAfter: TimeSpan.FromSeconds(25));
+
+        var settings = CreateEnabledSettings();
+        settings.Gemini.TotalTimeoutSeconds = 30;
+        settings.Gemini.PerAttemptTimeoutSeconds = 20;
+
+        var delayCalled = false;
+        var generator = new GeminiExpeditionDraftGenerator(
+            new HttpClient(handler),
+            Options.Create(settings),
+            NullLogger<GeminiExpeditionDraftGenerator>.Instance,
+            (_, _) =>
+            {
+                delayCalled = true;
+                return Task.CompletedTask;
+            },
+            () => 0.5);
+
+        var ex = await Assert.ThrowsAsync<CopilotUnavailableException>(() =>
+            generator.GenerateAsync(CreateSampleRequest()));
+
+        Assert.Single(handler.Requests);
+        Assert.False(delayCalled);
+        Assert.Contains("high demand", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }

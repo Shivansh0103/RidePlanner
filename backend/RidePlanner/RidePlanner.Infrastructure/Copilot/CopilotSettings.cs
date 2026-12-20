@@ -20,7 +20,7 @@ public sealed class GeminiSettings
 {
     public string ApiKey { get; set; } = string.Empty;
 
-    public string Model { get; set; } = "gemini-2.5-flash";
+    public string Model { get; set; } = "gemini-3.6-flash";
 
     public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com";
 
@@ -28,15 +28,17 @@ public sealed class GeminiSettings
 
     public int MaxOutputTokens { get; set; } = 4096;
 
-    public int PerAttemptTimeoutSeconds { get; set; } = 15;
+    public string? ThinkingLevel { get; set; } = "low";
 
-    public int TotalTimeoutSeconds { get; set; } = 35;
+    public int PerAttemptTimeoutSeconds { get; set; } = 25;
 
-    public int RefineTotalTimeoutSeconds { get; set; } = 30;
+    public int TotalTimeoutSeconds { get; set; } = 50;
+
+    public int RefineTotalTimeoutSeconds { get; set; } = 45;
 
     public int MaxRetries { get; set; } = 2;
 
     public int BaseRetryDelayMs { get; set; } = 500;
 
-    public double Temperature { get; set; } = 0.3;
+    public double? Temperature { get; set; } = null;
 }

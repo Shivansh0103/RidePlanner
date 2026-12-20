@@ -9,8 +9,8 @@ import type {
   RefineExpeditionDraftRequest,
 } from "../types/copilot";
 
-export const COPILOT_GENERATE_TIMEOUT_MS = 45000;
-export const COPILOT_REFINE_TIMEOUT_MS = 45000;
+export const COPILOT_GENERATE_TIMEOUT_MS = 65000;
+export const COPILOT_REFINE_TIMEOUT_MS = 65000;
 export const COPILOT_APPROVE_TIMEOUT_MS = 25000;
 
 export async function getCopilotStatus(): Promise<CopilotStatusResponse> {
