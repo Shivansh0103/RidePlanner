@@ -4,6 +4,24 @@ All notable changes to Ride Planner will be documented in this file.
 
 The project follows an incremental sprint-based development approach.
 
+# [v0.15.0] - Sprint 15 Complete
+
+Release Date: December 2026
+
+## Overview
+
+Sprint 15 introduces the **AI Expedition Copilot & Structured Expedition Generation**, turning natural-language expedition requests into validated, editable, server-verified `ExpeditionDraft` blueprints before explicit rider approval creates a normal RidePlanner trip. Guided by the core invariant **AI interprets intent; RidePlanner owns truth**, the feature pairs a provider-agnostic Gemini Interactions API integration with authoritative server-side Google Places resolution, deterministic route/fuel calculations, race-safe idempotent persistence, and resilient React UI recovery.
+
+### Key Highlights Delivered:
+1. **Versioned Contract & Ephemeral Draft Lifecycle (`ExpeditionDraft` v1.0):** Defined `ExpeditionDraftDto` (`schemaVersion`, `draftId`, `revision`, metadata, stops, accommodations, non-fuel budget allocations, checklist, `warnings`, `resolutionStatus`, and `fuelContext`). Drafts remain client-held in React state and `sessionStorage` (`rideplanner_copilot_session_v1`) with zero unapproved DB writes until explicit approval.
+2. **Provider-Agnostic AI & Gemini Interactions API:** Introduced `IExpeditionDraftGenerator` in Application and `GeminiExpeditionDraftGenerator` in Infrastructure targeting `/v1beta/interactions` with strict JSON Schema payloads, token/stop/duration caps, `Retry-After` + bounded exponential backoff with jitter (max 2 retries on `429`/`503`/transient failures), single schema-correction retry, separate per-attempt/total deadlines, and privacy-safe telemetry (zero keys or raw prompts logged).
+3. **Authoritative Server-Side Google Places & Routes Ownership:** Implemented `IPlaceResolutionService` (`GooglePlacesResolutionService` via Places API (New) with minimal field masks and `IMemoryCache` caching) to return `Resolved`, `Ambiguous` (up to 3 candidate chips), or `Unresolved` statuses alongside partial-failure support. Implemented `IRouteDistanceService` (`GoogleRoutesDistanceService`) and `FuelContextCalculator` (`TripBudget.CalculateFuelEstimate`), falling back cleanly to `PendingRoute` when route distance or vehicle mileage is unavailable while keeping AI non-fuel estimates strictly separated.
+4. **Explicit Approval Gate & Race-Safe Idempotency:** Added `Trip.ApprovalIdempotencyKey` with a filtered PostgreSQL unique index on `(OwnerUserId, ApprovalIdempotencyKey)`. `ApproveExpeditionDraftCommandHandler` re-validates every submitted field, re-verifies every stop against Google Places (`VerifyPlaceByIdAsync`), recomputes deterministic route distance and fuel from the final approved itinerary, atomically creates the `Trip`, stops, accommodations, budget estimates, and checklists inside `ICopilotTripPersistence`, and recovers safely from concurrent `23505` unique-constraint races.
+5. **RFC 7807 Error Handling, User-Scoped Rate Limits & Graceful Optionality:** Mapped `422` (`CopilotInvalidOutputException`), `429` (`CopilotRateLimitException` + `Retry-After`), `503` (`CopilotUnavailableException`), and `504` (`CopilotTimeoutException`) in `ExceptionHandlingMiddleware`; added `CopilotGenerate` and `CopilotRefine` policies partitioned per authenticated `UserId`; and skipped `Copilot` / `GoogleMapsServer` in `ProductionConfigurationValidator` so missing AI keys never block app startup.
+6. **Frontend Copilot Workspace & Recovery UX:** Built `features/copilot/` with Zod validation schemas, timeout-scoped Axios calls (`45s` generate/refine, `25s` approve without altering default `15s` `apiClient`), `CopilotPromptPanel`, indicative `CopilotLoadingStepper` with cancel support, inline `CopilotDraftReview` (`PlaceAutocomplete` stop resolution, metadata/stop/budget editing, conversational refinement, synchronous double-submit lock), logout/session cleanup in `AuthProvider`, and `"Plan with AI"` entry points on `LandingPage`, `HomePage`, and `TripsPage` while keeping `/trips/new` manual planning first-class.
+
+---
+
 # [v0.14.5] - Sprint 14.5 Complete
 
 Release Date: September 2026
