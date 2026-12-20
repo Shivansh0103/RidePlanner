@@ -29,6 +29,8 @@ import type { CopilotChatMessage, ExpeditionDraftDto } from "../types/copilot";
 interface CopilotAdvisoryChatProps {
   messages: CopilotChatMessage[];
   draft: ExpeditionDraftDto | null;
+  savedTrip?: { id: string; name: string; status: string } | null;
+  variant?: "card" | "drawer";
   isCopilotEnabled: boolean;
   isSending: boolean;
   isBusyWithDraft: boolean;
@@ -53,9 +55,17 @@ const POST_DRAFT_STARTERS = [
   "Should I split any long day with an extra stay?",
 ];
 
+const SAVED_TRIP_STARTERS = [
+  "What critical gear or prep items am I missing?",
+  "Is my daily riding pace and stops balanced?",
+  "Review my budget buffer and lodging setup.",
+];
+
 export function CopilotAdvisoryChat({
   messages,
   draft,
+  savedTrip = null,
+  variant = "card",
   isCopilotEnabled,
   isSending,
   isBusyWithDraft,
@@ -68,7 +78,12 @@ export function CopilotAdvisoryChat({
   const [input, setInput] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const starters = draft ? POST_DRAFT_STARTERS : PRE_DRAFT_STARTERS;
+  const starters = savedTrip
+    ? SAVED_TRIP_STARTERS
+    : draft
+      ? POST_DRAFT_STARTERS
+      : PRE_DRAFT_STARTERS;
+  const isDrawer = variant === "drawer";
   const totalDraftDays = draft
     ? Math.max(
         1,
@@ -101,100 +116,127 @@ export function CopilotAdvisoryChat({
 
   return (
     <Paper
-      className="neo-convex"
+      className={isDrawer ? undefined : "neo-convex"}
+      elevation={isDrawer ? 0 : undefined}
       sx={{
-        p: { xs: 2, sm: 3 },
-        borderRadius: 3,
-        bgcolor: "background.paper",
-        border: "1px solid",
+        p: isDrawer ? 0 : { xs: 2, sm: 3 },
+        borderRadius: isDrawer ? 0 : 3,
+        bgcolor: isDrawer ? "transparent" : "background.paper",
+        border: isDrawer ? "none" : "1px solid",
         borderColor: "divider",
+        height: isDrawer ? "100%" : undefined,
+        display: isDrawer ? "flex" : undefined,
+        flexDirection: isDrawer ? "column" : undefined,
       }}
     >
-      <Stack spacing={2}>
+      <Stack spacing={2} sx={isDrawer ? { flex: 1, minHeight: 0 } : undefined}>
         {/* Header Bar */}
-        <Stack
-          direction="row"
-          spacing={1.5}
-          sx={{ justifyContent: "space-between", alignItems: "center" }}
-        >
+        {!isDrawer && (
           <Stack
             direction="row"
-            spacing={1.25}
-            sx={{ alignItems: "center", cursor: "pointer" }}
-            onClick={() => setExpanded((prev) => !prev)}
+            spacing={1.5}
+            sx={{ justifyContent: "space-between", alignItems: "center" }}
           >
-            <Box
-              sx={{
-                width: 34,
-                height: 34,
-                borderRadius: 2,
-                bgcolor: "rgba(99, 102, 241, 0.14)",
-                border: "1px solid rgba(99, 102, 241, 0.3)",
-                color: "#818cf8",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <ForumIcon fontSize="small" />
-            </Box>
-            <Box>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                <Typography
-                  variant="subtitle1"
-                  sx={{
-                    fontFamily: '"Outfit", sans-serif',
-                    fontWeight: 800,
-                  }}
-                >
-                  Discuss Plan with Copilot
-                </Typography>
-                <Chip
-                  size="small"
-                  label={
-                    draft
-                      ? `Draft v${draft.revision} • ${totalDraftDays}d`
-                      : "Pre-Draft Q&A"
-                  }
-                  sx={{
-                    fontFamily: '"JetBrains Mono", monospace',
-                    fontSize: "0.68rem",
-                    height: 22,
-                  }}
-                />
-              </Stack>
-              <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                Ask about trip duration, pacing, fatigue, stops, or logistics
-                before or after generating — chat stays advisory until you act.
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-            {messages.length > 0 && (
-              <Tooltip title="Clear discussion history">
-                <IconButton
-                  size="small"
-                  onClick={onClearChat}
-                  disabled={isSending}
-                  aria-label="Clear chat"
-                >
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-            <IconButton
-              size="small"
+            <Stack
+              direction="row"
+              spacing={1.25}
+              sx={{ alignItems: "center", cursor: "pointer" }}
               onClick={() => setExpanded((prev) => !prev)}
-              aria-label={expanded ? "Collapse discussion" : "Expand discussion"}
             >
-              {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-            </IconButton>
-          </Stack>
-        </Stack>
+              <Box
+                sx={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 2,
+                  bgcolor: "rgba(99, 102, 241, 0.14)",
+                  border: "1px solid rgba(99, 102, 241, 0.3)",
+                  color: "#818cf8",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <ForumIcon fontSize="small" />
+              </Box>
+              <Box>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Typography
+                    variant="subtitle1"
+                    sx={{
+                      fontFamily: '"Outfit", sans-serif',
+                      fontWeight: 800,
+                    }}
+                  >
+                    Discuss Plan with Copilot
+                  </Typography>
+                  <Chip
+                    size="small"
+                    label={
+                      savedTrip
+                        ? `Trip: ${savedTrip.name}`
+                        : draft
+                          ? `Draft v${draft.revision} • ${totalDraftDays}d`
+                          : "Pre-Draft Q&A"
+                    }
+                    sx={{
+                      fontFamily: '"JetBrains Mono", monospace',
+                      fontSize: "0.68rem",
+                      height: 22,
+                    }}
+                  />
+                </Stack>
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  {savedTrip
+                    ? "Advising on your saved expedition — edit directly in the Cockpit tabs."
+                    : "Ask about trip duration, pacing, fatigue, stops, or logistics before or after generating — chat stays advisory until you act."}
+                </Typography>
+              </Box>
+            </Stack>
 
-        <Collapse in={expanded}>
-          <Stack spacing={2}>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+              {messages.length > 0 && (
+                <Tooltip title="Clear discussion history">
+                  <IconButton
+                    size="small"
+                    onClick={onClearChat}
+                    disabled={isSending}
+                    aria-label="Clear chat"
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
+              <IconButton
+                size="small"
+                onClick={() => setExpanded((prev) => !prev)}
+                aria-label={expanded ? "Collapse discussion" : "Expand discussion"}
+              >
+                {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+              </IconButton>
+            </Stack>
+          </Stack>
+        )}
+
+        <Collapse
+          in={isDrawer ? true : expanded}
+          sx={
+            isDrawer
+              ? {
+                  flex: 1,
+                  minHeight: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  "& .MuiCollapse-wrapper, & .MuiCollapse-wrapperInner": {
+                    flex: 1,
+                    display: "flex",
+                    flexDirection: "column",
+                    minHeight: 0,
+                  },
+                }
+              : undefined
+          }
+        >
+          <Stack spacing={2} sx={isDrawer ? { flex: 1, minHeight: 0 } : undefined}>
             {!isCopilotEnabled && (
               <Alert severity="info">
                 Advisory chat is unavailable while AI Expedition Copilot is
@@ -227,7 +269,9 @@ export function CopilotAdvisoryChat({
               <Stack
                 spacing={1.5}
                 sx={{
-                  maxHeight: 340,
+                  maxHeight: isDrawer ? undefined : 340,
+                  flex: isDrawer ? 1 : undefined,
+                  minHeight: isDrawer ? 0 : undefined,
                   overflowY: "auto",
                   p: 1.5,
                   borderRadius: 2,
@@ -349,9 +393,11 @@ export function CopilotAdvisoryChat({
                     if (validationError) setValidationError(null);
                   }}
                   placeholder={
-                    draft
-                      ? "Ask about your draft (e.g., Is Day 2 too long? Should I add a buffer stop?)"
-                      : "Ask before generating (e.g., Are 2 days enough for Delhi to Jaipur?)"
+                    savedTrip
+                      ? `Ask about ${savedTrip.name} (stops, budget, checklist, pacing...)`
+                      : draft
+                        ? "Ask about your draft (e.g., Is Day 2 too long? Should I add a buffer stop?)"
+                        : "Ask before generating (e.g., Are 2 days enough for Delhi to Jaipur?)"
                   }
                   disabled={!isCopilotEnabled || isSending}
                   error={Boolean(validationError)}

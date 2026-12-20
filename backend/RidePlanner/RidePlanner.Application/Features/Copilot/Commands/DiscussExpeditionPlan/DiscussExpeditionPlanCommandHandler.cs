@@ -14,15 +14,27 @@ public sealed class DiscussExpeditionPlanCommandHandler
     private readonly IExpeditionPlanAdvisor _planAdvisor;
     private readonly IUserProfileRepository _userProfileRepository;
     private readonly ICurrentUserService _currentUserService;
+    private readonly ITripRepository _tripRepository;
+    private readonly ITripStopRepository _tripStopRepository;
+    private readonly IAccommodationRepository _accommodationRepository;
+    private readonly IChecklistRepository _checklistRepository;
 
     public DiscussExpeditionPlanCommandHandler(
         IExpeditionPlanAdvisor planAdvisor,
         IUserProfileRepository userProfileRepository,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        ITripRepository tripRepository,
+        ITripStopRepository tripStopRepository,
+        IAccommodationRepository accommodationRepository,
+        IChecklistRepository checklistRepository)
     {
         _planAdvisor = planAdvisor;
         _userProfileRepository = userProfileRepository;
         _currentUserService = currentUserService;
+        _tripRepository = tripRepository;
+        _tripStopRepository = tripStopRepository;
+        _accommodationRepository = accommodationRepository;
+        _checklistRepository = checklistRepository;
     }
 
     public async Task<DiscussExpeditionResponse> Handle(
@@ -35,6 +47,15 @@ public sealed class DiscussExpeditionPlanCommandHandler
         var profile = await _userProfileRepository.GetByUserIdAsync(currentUserId, cancellationToken);
         var currencyCode = profile?.PreferredCurrencyCode ?? "INR";
         var distanceUnit = profile?.DistanceUnit ?? DistanceUnit.Kilometers;
+
+        AiPersistedTripContext? persistedTrip = null;
+        if (request.TripId.HasValue && request.TripId.Value != Guid.Empty)
+        {
+            persistedTrip = await LoadPersistedTripContextAsync(
+                request.TripId.Value,
+                currentUserId,
+                cancellationToken);
+        }
 
         var normalizedHistory = (request.History ?? [])
             .Select(t => new AiChatTurn(
@@ -51,12 +72,72 @@ public sealed class DiscussExpeditionPlanCommandHandler
                 PreferredCurrencyCode: currencyCode,
                 PreferredDistanceUnit: distanceUnit,
                 DefaultVehicleName: profile?.DefaultVehicleName,
-                DefaultFuelEfficiencyKmPerLitre: profile?.DefaultFuelEfficiencyKmPerLitre),
+                DefaultFuelEfficiencyKmPerLitre: profile?.DefaultFuelEfficiencyKmPerLitre,
+                PersistedTrip: persistedTrip),
             cancellationToken);
 
         return new DiscussExpeditionResponse(
             result.Reply,
             result.SuggestedAction,
             result.SuggestedActionKind);
+    }
+
+    private async Task<AiPersistedTripContext> LoadPersistedTripContextAsync(
+        Guid tripId,
+        Guid ownerUserId,
+        CancellationToken cancellationToken)
+    {
+        var trip = await _tripRepository.GetWithBudgetAsync(tripId, ownerUserId, cancellationToken)
+            ?? throw new NotFoundException("Trip", tripId);
+
+        var stops = await _tripStopRepository.GetByTripIdAsync(tripId, cancellationToken);
+        var accommodations = await _accommodationRepository.GetByTripIdAsync(tripId, cancellationToken);
+        var categories = await _checklistRepository.GetCategoriesByTripIdAsync(tripId, cancellationToken);
+
+        var stopContexts = stops
+            .OrderBy(s => s.DisplayOrder)
+            .Select(s => new AiPersistedTripStopContext(
+                s.DisplayOrder,
+                s.Name,
+                s.Category,
+                s.ArrivalDate,
+                s.DepartureDate,
+                s.FormattedAddress))
+            .ToList();
+
+        var stopNamesById = stops.ToDictionary(s => s.Id, s => s.Name);
+        var accommodationNames = accommodations
+            .Select(a =>
+            {
+                var placeName = a.TripStop?.Name
+                    ?? (stopNamesById.TryGetValue(a.TripStopId, out var name) ? name : "Stop");
+                return $"{placeName} ({a.Type})";
+            })
+            .ToList();
+
+        var budgetContext = trip.Budget is null
+            ? null
+            : new AiPersistedTripBudgetContext(
+                trip.Budget.TargetBudget,
+                trip.Budget.EstimatedCost,
+                trip.Budget.ActualCost);
+
+        var allItems = categories.SelectMany(c => c.Items).ToList();
+        var checklistContext = new AiPersistedTripChecklistContext(
+            TotalItems: allItems.Count,
+            CompletedItems: allItems.Count(i => i.IsCompleted),
+            RequiredRemainingItems: allItems.Count(i => i.IsRequired && !i.IsCompleted));
+
+        return new AiPersistedTripContext(
+            trip.Id,
+            trip.Name,
+            trip.Status,
+            trip.StartDate,
+            trip.EndDate,
+            trip.Description,
+            stopContexts,
+            accommodationNames,
+            budgetContext,
+            checklistContext);
     }
 }

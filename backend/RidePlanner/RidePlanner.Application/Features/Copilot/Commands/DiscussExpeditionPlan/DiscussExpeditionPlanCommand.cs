@@ -7,4 +7,5 @@ public sealed record DiscussExpeditionPlanCommand(
     string Message,
     IReadOnlyList<CopilotChatTurnDto>? History = null,
     ExpeditionDraftDto? CurrentDraft = null,
-    string? CurrentPrompt = null) : IRequest<DiscussExpeditionResponse>;
+    string? CurrentPrompt = null,
+    Guid? TripId = null) : IRequest<DiscussExpeditionResponse>;

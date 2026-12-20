@@ -77,7 +77,8 @@ public sealed class CopilotController : ControllerBase
             request.Message,
             request.History,
             request.CurrentDraft,
-            request.CurrentPrompt);
+            request.CurrentPrompt,
+            request.TripId);
 
         var response = await _sender.Send(command, cancellationToken);
         return Ok(response);

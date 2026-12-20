@@ -27,7 +27,38 @@ public sealed record AiPlanDiscussionRequest(
     string PreferredCurrencyCode,
     DistanceUnit PreferredDistanceUnit,
     string? DefaultVehicleName,
-    decimal? DefaultFuelEfficiencyKmPerLitre);
+    decimal? DefaultFuelEfficiencyKmPerLitre,
+    AiPersistedTripContext? PersistedTrip = null);
+
+public sealed record AiPersistedTripContext(
+    Guid TripId,
+    string Name,
+    TripStatus Status,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    string? Description,
+    IReadOnlyList<AiPersistedTripStopContext> Stops,
+    IReadOnlyList<string> AccommodationNames,
+    AiPersistedTripBudgetContext? Budget,
+    AiPersistedTripChecklistContext Checklist);
+
+public sealed record AiPersistedTripStopContext(
+    int DisplayOrder,
+    string Name,
+    TripStopCategory Category,
+    DateOnly ArrivalDate,
+    DateOnly DepartureDate,
+    string FormattedAddress);
+
+public sealed record AiPersistedTripBudgetContext(
+    decimal TargetBudget,
+    decimal EstimatedCost,
+    decimal ActualCost);
+
+public sealed record AiPersistedTripChecklistContext(
+    int TotalItems,
+    int CompletedItems,
+    int RequiredRemainingItems);
 
 public sealed record AiPlanDiscussionResult(
     string Reply,

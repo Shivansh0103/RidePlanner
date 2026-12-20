@@ -105,7 +105,10 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 responseSchemaOverride: GeminiInteractionsSchemaBuilder.GetAdvisoryChatSchema());
 
             totalRetries = attempt.RetryCount;
-            var (reply, suggestedAction, suggestedKind) = ParseAdvisoryReply(attempt.RawText, request.CurrentDraft is not null);
+            var (reply, suggestedAction, suggestedKind) = ParseAdvisoryReply(
+                attempt.RawText,
+                request.CurrentDraft is not null,
+                request.PersistedTrip is not null);
 
             LogTelemetry(
                 operation: "Discuss",
@@ -826,7 +829,8 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
     private static (string Reply, string? SuggestedAction, string? SuggestedActionKind) ParseAdvisoryReply(
         string rawText,
-        bool hasCurrentDraft)
+        bool hasCurrentDraft,
+        bool hasPersistedTrip)
     {
         var cleaned = StripMarkdownCodeFence(rawText);
         try
@@ -834,6 +838,11 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             var envelope = JsonSerializer.Deserialize<AdvisoryReplyEnvelope>(cleaned, JsonOptions);
             if (envelope is not null && !string.IsNullOrWhiteSpace(envelope.Reply))
             {
+                if (hasPersistedTrip)
+                {
+                    return (envelope.Reply.Trim(), null, null);
+                }
+
                 var action = string.IsNullOrWhiteSpace(envelope.SuggestedAction)
                     ? null
                     : envelope.SuggestedAction.Trim();
@@ -856,12 +865,12 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
     private static string BuildAdvisorySystemInstruction() =>
         """
-        You are RidePlanner's AI Expedition Advisor helping a rider evaluate feasibility, daily pacing, riding fatigue, buffer days, seasonal conditions, gear, and lodging strategy BEFORE or DURING expedition drafting.
+        You are RidePlanner's AI Expedition Advisor helping a rider evaluate feasibility, daily pacing, riding fatigue, buffer days, seasonal conditions, gear, and lodging strategy BEFORE drafting, DURING draft review, OR WHILE editing an existing saved expedition.
         Rules:
         1. Output valid JSON strictly matching the advisory response schema (`reply`, `suggestedAction`, `suggestedActionKind`).
         2. Give concise, practical, realistic road-trip and motorcycle advice (short paragraphs or bullet points inside `reply`).
-        3. NEVER invent Google PlaceIds or exact street addresses, and NEVER contradict RidePlanner's authoritative distance/fuel numbers when provided in context.
-        4. If suggesting a concrete plan change (like adding a rest day or break stop), put a single crisp 1-sentence instruction in `suggestedAction` and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet). Otherwise leave `suggestedAction` empty and `suggestedActionKind` = `None`.
+        3. NEVER invent Google PlaceIds or exact street addresses, and NEVER contradict RidePlanner's authoritative trip/route/budget numbers when provided in context.
+        4. When advising on a pre-draft prompt or unapproved draft and suggesting a concrete change, put a crisp 1-sentence instruction in `suggestedAction` and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet). When advising on an already-saved expedition, set `suggestedAction` to empty and `suggestedActionKind` = `None` (mention which Cockpit tab to update inside `reply`).
         """;
 
     private static string BuildDiscussionPrompt(AiPlanDiscussionRequest request)
@@ -907,6 +916,45 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                     sb.AppendLine($"  {stop.Sequence}. Day {stop.DayNumber}: {stop.Name} [{stop.Category}] ({stop.ResolutionStatus})");
                 }
             }
+        }
+
+        if (request.PersistedTrip is not null)
+        {
+            var saved = request.PersistedTrip;
+            var totalDays = Math.Max(1, saved.EndDate.DayNumber - saved.StartDate.DayNumber + 1);
+            sb.AppendLine();
+            sb.AppendLine($"Saved expedition currently being viewed/edited in RidePlanner:");
+            sb.AppendLine($"- Title: {saved.Name} (Status: {saved.Status})");
+            sb.AppendLine($"- Dates: {saved.StartDate:yyyy-MM-dd} to {saved.EndDate:yyyy-MM-dd} ({totalDays} day(s))");
+            if (!string.IsNullOrWhiteSpace(saved.Description))
+            {
+                sb.AppendLine($"- Notes: {saved.Description}");
+            }
+
+            if (saved.Stops.Count > 0)
+            {
+                sb.AppendLine("- Stops in Itinerary:");
+                foreach (var stop in saved.Stops.OrderBy(s => s.DisplayOrder))
+                {
+                    sb.AppendLine($"  {stop.DisplayOrder}. {stop.Name} [{stop.Category}] ({stop.ArrivalDate:yyyy-MM-dd} to {stop.DepartureDate:yyyy-MM-dd}) — {stop.FormattedAddress}");
+                }
+            }
+            else
+            {
+                sb.AppendLine("- Stops in Itinerary: None added yet.");
+            }
+
+            if (saved.AccommodationNames.Count > 0)
+            {
+                sb.AppendLine($"- Saved Lodging ({saved.AccommodationNames.Count}): {string.Join(", ", saved.AccommodationNames)}");
+            }
+
+            if (saved.Budget is not null)
+            {
+                sb.AppendLine($"- Budget ({request.PreferredCurrencyCode}): Target={saved.Budget.TargetBudget:0.##}, Planned Estimates={saved.Budget.EstimatedCost:0.##}, Actual Logged Expenses={saved.Budget.ActualCost:0.##}");
+            }
+
+            sb.AppendLine($"- Gear Checklist: {saved.Checklist.CompletedItems}/{saved.Checklist.TotalItems} completed ({saved.Checklist.RequiredRemainingItems} required item(s) still remaining)");
         }
 
         if (request.History.Count > 0)

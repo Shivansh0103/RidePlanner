@@ -397,4 +397,35 @@ public class CopilotEndpointIntegrationTests : IClassFixture<CustomWebApplicatio
 
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
     }
+
+    [Fact]
+    public async Task Discuss_WithOwnedAndUnownedTripId_EnforcesOwnership()
+    {
+        var ownerClient = CreateConfiguredClient();
+        await RegisterAndAuthenticateAsync(ownerClient);
+
+        var createdRes = await ownerClient.PostAsJsonAsync("/api/trips", new CreateTripRequest(
+            "Saved Weekend Ride",
+            "Testing trip-scoped discussion",
+            new DateOnly(2026, 12, 26),
+            new DateOnly(2026, 12, 27)));
+        Assert.Equal(HttpStatusCode.Created, createdRes.StatusCode);
+        var createdTrip = await createdRes.Content.ReadFromJsonAsync<TripResponse>(ApiJsonOptions);
+
+        var ownedDiscussRes = await ownerClient.PostAsJsonAsync(
+            "/api/copilot/discuss",
+            new DiscussExpeditionRequest(
+                Message: "Is my pacing okay for this saved ride?",
+                TripId: createdTrip!.Id));
+        Assert.Equal(HttpStatusCode.OK, ownedDiscussRes.StatusCode);
+
+        var otherClient = CreateConfiguredClient();
+        await RegisterAndAuthenticateAsync(otherClient);
+        var crossUserRes = await otherClient.PostAsJsonAsync(
+            "/api/copilot/discuss",
+            new DiscussExpeditionRequest(
+                Message: "Can you read someone else's trip?",
+                TripId: createdTrip.Id));
+        Assert.Equal(HttpStatusCode.NotFound, crossUserRes.StatusCode);
+    }
 }

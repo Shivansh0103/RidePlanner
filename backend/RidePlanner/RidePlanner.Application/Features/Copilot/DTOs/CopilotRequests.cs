@@ -25,7 +25,8 @@ public sealed record DiscussExpeditionRequest(
     string Message,
     IReadOnlyList<CopilotChatTurnDto>? History = null,
     ExpeditionDraftDto? CurrentDraft = null,
-    string? CurrentPrompt = null);
+    string? CurrentPrompt = null,
+    Guid? TripId = null);
 
 public sealed record DiscussExpeditionResponse(
     string Reply,

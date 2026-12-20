@@ -2,6 +2,7 @@ import { COPILOT_SCHEMA_VERSION } from "../schemas/copilotSchemas";
 import type { CopilotChatMessage, CopilotSessionSnapshot } from "../types/copilot";
 
 export const COPILOT_SESSION_STORAGE_KEY = "rideplanner_copilot_session_v1";
+export const COPILOT_DRAWER_STORAGE_KEY = "rideplanner_copilot_drawer_v1";
 
 export function loadCopilotSession(): CopilotSessionSnapshot | null {
   try {
@@ -65,7 +66,56 @@ export function saveCopilotSession(snapshot: CopilotSessionSnapshot): void {
 export function clearCopilotSession(): void {
   try {
     sessionStorage.removeItem(COPILOT_SESSION_STORAGE_KEY);
+    sessionStorage.removeItem(COPILOT_DRAWER_STORAGE_KEY);
   } catch {
     // Ignore storage access errors gracefully.
+  }
+}
+
+export function loadDrawerChatHistory(scopeKey: string): CopilotChatMessage[] {
+  try {
+    const raw = sessionStorage.getItem(COPILOT_DRAWER_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof parsed !== "object" || parsed === null) {
+      return [];
+    }
+
+    const list = parsed[scopeKey];
+    if (!Array.isArray(list)) {
+      return [];
+    }
+
+    return list.filter(
+      (m): m is CopilotChatMessage =>
+        typeof m === "object" &&
+        m !== null &&
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string" &&
+        typeof m.id === "string"
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveDrawerChatHistory(
+  scopeKey: string,
+  messages: CopilotChatMessage[]
+): void {
+  try {
+    const raw = sessionStorage.getItem(COPILOT_DRAWER_STORAGE_KEY);
+    const parsed =
+      raw && typeof JSON.parse(raw) === "object" && JSON.parse(raw) !== null
+        ? (JSON.parse(raw) as Record<string, CopilotChatMessage[]>)
+        : {};
+
+    parsed[scopeKey] = messages.slice(-16);
+    sessionStorage.setItem(COPILOT_DRAWER_STORAGE_KEY, JSON.stringify(parsed));
+  } catch {
+    // Ignore storage quota or restricted-mode errors gracefully.
   }
 }

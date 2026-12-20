@@ -4,7 +4,10 @@ using RidePlanner.Application.Abstractions.Persistence;
 using RidePlanner.Application.Features.Copilot.Commands.DiscussExpeditionPlan;
 using RidePlanner.Application.Features.Copilot.DTOs;
 using RidePlanner.Domain.Entities;
+using RidePlanner.Domain.Entities.Budget;
+using RidePlanner.Domain.Entities.Checklist;
 using RidePlanner.Domain.Enums;
+using RidePlanner.Domain.Exceptions;
 
 namespace RidePlanner.Application.Tests;
 
@@ -21,8 +24,8 @@ public class CopilotDiscussTests
             CapturedRequest = request;
             return Task.FromResult(new AiPlanDiscussionResult(
                 Reply: "2 days is workable for Delhi–Jaipur (~280 km each way), though starting before 6 AM avoids highway heat.",
-                SuggestedAction: "Add an early breakfast stop at Neemrana on Day 1.",
-                SuggestedActionKind: request.CurrentDraft is null ? "Prompt" : "Refine",
+                SuggestedAction: request.PersistedTrip is null ? "Add an early breakfast stop at Neemrana on Day 1." : null,
+                SuggestedActionKind: request.PersistedTrip is not null ? null : request.CurrentDraft is null ? "Prompt" : "Refine",
                 ProviderName: "Gemini",
                 ModelName: "gemini-3.6-flash",
                 RetryCount: 0,
@@ -46,6 +49,50 @@ public class CopilotDiscussTests
         public void Add(UserProfile userProfile) { }
     }
 
+    private sealed class StubTripRepository(Trip? ownedTrip = null) : ITripRepository
+    {
+        public void Add(Trip trip) { }
+        public Task<Trip?> GetByIdAsync(Guid id, Guid ownerUserId, CancellationToken cancellationToken = default)
+            => Task.FromResult(ownedTrip is not null && ownedTrip.Id == id && ownedTrip.OwnerUserId == ownerUserId ? ownedTrip : null);
+        public Task<Trip?> GetWithBudgetAsync(Guid id, Guid ownerUserId, CancellationToken cancellationToken = default)
+            => Task.FromResult(ownedTrip is not null && ownedTrip.Id == id && ownedTrip.OwnerUserId == ownerUserId ? ownedTrip : null);
+        public Task<IReadOnlyList<Trip>> GetAllAsync(Guid ownerUserId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Trip>>(ownedTrip is null ? [] : [ownedTrip]);
+        public Task DeleteAsync(Trip trip, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubTripStopRepository(IReadOnlyList<TripStop>? stops = null) : ITripStopRepository
+    {
+        public Task<IReadOnlyList<TripStop>> GetByTripIdAsync(Guid tripId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<TripStop>>(stops ?? []);
+        public Task<TripStop?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<TripStop?>(null);
+        public void Add(TripStop tripStop) { }
+        public void Remove(TripStop tripStop) { }
+        public Task ReorderAsync(Guid tripId, IReadOnlyList<Guid> orderedStopIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubAccommodationRepository(IReadOnlyList<Accommodation>? accommodations = null) : IAccommodationRepository
+    {
+        public Task<IReadOnlyList<Accommodation>> GetByTripIdAsync(Guid tripId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Accommodation>>(accommodations ?? []);
+        public Task<Accommodation?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<Accommodation?>(null);
+        public Task<Accommodation?> GetWithDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<Accommodation?>(null);
+        public void Add(Accommodation accommodation) { }
+        public void Remove(Accommodation accommodation) { }
+    }
+
+    private sealed class StubChecklistRepository(IReadOnlyList<ChecklistCategory>? categories = null) : IChecklistRepository
+    {
+        public Task<IReadOnlyList<ChecklistCategory>> GetCategoriesByTripIdAsync(Guid tripId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ChecklistCategory>>(categories ?? []);
+        public Task<ChecklistCategory?> GetCategoryByIdAsync(Guid categoryId, CancellationToken cancellationToken = default) => Task.FromResult<ChecklistCategory?>(null);
+        public Task<ChecklistItem?> GetItemByIdAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult<ChecklistItem?>(null);
+        public void AddCategory(ChecklistCategory category) { }
+        public void RemoveCategory(ChecklistCategory category) { }
+        public void AddItem(ChecklistItem item) { }
+        public void RemoveItem(ChecklistItem item) { }
+    }
+
     [Fact]
     public async Task DiscussHandler_ForwardsProfileContextAndHistory_WithoutPersistingTrips()
     {
@@ -57,7 +104,11 @@ public class CopilotDiscussTests
         var handler = new DiscussExpeditionPlanCommandHandler(
             advisor,
             new StubProfileRepository(profile),
-            new StubCurrentUser(userId));
+            new StubCurrentUser(userId),
+            new StubTripRepository(),
+            new StubTripStopRepository(),
+            new StubAccommodationRepository(),
+            new StubChecklistRepository());
 
         var command = new DiscussExpeditionPlanCommand(
             Message: "  Are 2 days enough for Delhi to Jaipur? ",
@@ -72,9 +123,89 @@ public class CopilotDiscussTests
         Assert.Equal("2 day Delhi to Jaipur ride", advisor.CapturedRequest.CurrentPrompt);
         Assert.Equal("Scrambler 400X", advisor.CapturedRequest.DefaultVehicleName);
         Assert.Equal(28m, advisor.CapturedRequest.DefaultFuelEfficiencyKmPerLitre);
+        Assert.Null(advisor.CapturedRequest.PersistedTrip);
         Assert.Single(advisor.CapturedRequest.History);
         Assert.Equal("Prompt", response.SuggestedActionKind);
         Assert.Contains("Neemrana", response.SuggestedAction);
+    }
+
+    [Fact]
+    public async Task DiscussHandler_WithOwnedTripId_ForwardsPersistedTripContext()
+    {
+        var userId = Guid.NewGuid();
+        var trip = Trip.Create(
+            userId,
+            "Jaipur Weekend Ride",
+            "Saved ride",
+            new DateOnly(2026, 12, 26),
+            new DateOnly(2026, 12, 27));
+        trip.InitializeBudget();
+        trip.Budget!.UpdateTargetBudget(12000m);
+        trip.Budget.AddEstimate(BudgetCategoryType.Food, "Meals", 2500m);
+
+        var stop = TripStop.Create(
+            trip.Id,
+            "Amber Fort",
+            "ChIJ_Amber",
+            "Amer, Jaipur, Rajasthan",
+            26.9855,
+            75.8513,
+            TripStopCategory.Attraction,
+            new DateOnly(2026, 12, 26),
+            new DateOnly(2026, 12, 26),
+            null,
+            1);
+
+        var category = new ChecklistCategory(trip.Id, "Documents", 1);
+        category.AddItem("Driving License", 1, isCompleted: true, isRequired: true);
+        category.AddItem("PUC Certificate", 2, isCompleted: false, isRequired: true);
+
+        var advisor = new FakeAdvisor();
+        var handler = new DiscussExpeditionPlanCommandHandler(
+            advisor,
+            new StubProfileRepository(UserProfile.CreateDefault(userId)),
+            new StubCurrentUser(userId),
+            new StubTripRepository(trip),
+            new StubTripStopRepository([stop]),
+            new StubAccommodationRepository(),
+            new StubChecklistRepository([category]));
+
+        var response = await handler.Handle(new DiscussExpeditionPlanCommand(
+            Message: "What am I missing before I leave?",
+            TripId: trip.Id));
+
+        Assert.NotNull(advisor.CapturedRequest?.PersistedTrip);
+        Assert.Equal("Jaipur Weekend Ride", advisor.CapturedRequest!.PersistedTrip!.Name);
+        Assert.Single(advisor.CapturedRequest.PersistedTrip.Stops);
+        Assert.Equal(12000m, advisor.CapturedRequest.PersistedTrip.Budget!.TargetBudget);
+        Assert.Equal(1, advisor.CapturedRequest.PersistedTrip.Checklist.RequiredRemainingItems);
+        Assert.Null(response.SuggestedActionKind);
+    }
+
+    [Fact]
+    public async Task DiscussHandler_WithUnownedOrMissingTripId_ThrowsNotFoundException()
+    {
+        var userId = Guid.NewGuid();
+        var otherUserTrip = Trip.Create(
+            Guid.NewGuid(),
+            "Someone Else's Trip",
+            null,
+            new DateOnly(2026, 12, 26),
+            new DateOnly(2026, 12, 27));
+
+        var handler = new DiscussExpeditionPlanCommandHandler(
+            new FakeAdvisor(),
+            new StubProfileRepository(null),
+            new StubCurrentUser(userId),
+            new StubTripRepository(otherUserTrip),
+            new StubTripStopRepository(),
+            new StubAccommodationRepository(),
+            new StubChecklistRepository());
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            handler.Handle(new DiscussExpeditionPlanCommand(
+                Message: "Show me this trip",
+                TripId: otherUserTrip.Id)));
     }
 
     [Fact]

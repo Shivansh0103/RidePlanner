@@ -173,6 +173,7 @@ export interface DiscussExpeditionRequest {
   history: CopilotChatTurnDto[];
   currentDraft?: ExpeditionDraftDto | null;
   currentPrompt?: string | null;
+  tripId?: string | null;
 }
 
 export interface DiscussExpeditionResponse {

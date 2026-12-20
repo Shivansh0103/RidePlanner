@@ -4,6 +4,7 @@ export * from "./components/CopilotAdvisoryChat";
 export * from "./components/CopilotDraftReview";
 export * from "./components/CopilotLoadingStepper";
 export * from "./components/CopilotPromptPanel";
+export * from "./components/GlobalCopilotDrawer";
 export * from "./constants/copilotPrompts";
 export * from "./hooks/useCopilotMutations";
 export * from "./hooks/useCopilotSession";

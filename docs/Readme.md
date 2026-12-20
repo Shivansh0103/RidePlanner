@@ -3,7 +3,7 @@
 [![Live Application](https://img.shields.io/badge/Live_App-ride--planner--sand.vercel.app-00df8f?style=for-the-badge&logo=vercel&logoColor=white)](https://ride-planner-sand.vercel.app/)
 [![API Status](https://img.shields.io/badge/Cloud_Run_API-Healthy-4285F4?style=for-the-badge&logo=googlecloud&logoColor=white)](https://rideplanner-api-73286917441.asia-southeast1.run.app/health)
 [![Version](https://img.shields.io/badge/Version-v0.15.0-blue?style=for-the-badge)](#current-status)
-[![Automated Tests](https://img.shields.io/badge/Tests-433+_Passed-brightgreen?style=for-the-badge)](#running-the-platform)
+[![Automated Tests](https://img.shields.io/badge/Tests-438+_Passed-brightgreen?style=for-the-badge)](#running-the-platform)
 
 > 🌐 **Live Web Application:** [https://ride-planner-sand.vercel.app/](https://ride-planner-sand.vercel.app/)  
 > 🚀 **Production Cloud Run API:** [https://rideplanner-api-73286917441.asia-southeast1.run.app/health](https://rideplanner-api-73286917441.asia-southeast1.run.app/health)
@@ -120,7 +120,7 @@ Different journey types may unlock specialized planning tools while maintaining 
 Ride Planner is currently at **v0.15.0** (*AI Expedition Copilot & Structured Expedition Generation*, implemented on `sprint_15`).
 
 Completed milestones include:
-* **AI Expedition Copilot (Sprint 15)**: Natural-language expedition drafting (`POST /api/copilot/drafts/generate`, `/refine`, `/approve`) plus pre/post-draft advisory plan chat (`POST /api/copilot/discuss`) powered by an optional, provider-agnostic Gemini Interactions API abstraction (`IExpeditionDraftGenerator` & `IExpeditionPlanAdvisor`) paired with server-side authoritative Google Places API (New) resolution, Routes API distance + deterministic fuel computation (`PendingRoute` safe fallback), client-held ephemeral drafts & chat history with `sessionStorage` recovery, approval-time Places verification, race-safe idempotent trip persistence (`Trip.ApprovalIdempotencyKey`), per-user rate limiting, RFC 7807 `422`/`429`/`503`/`504` mappings, and manual-first fallback to `/trips/new`.
+* **AI Expedition Copilot (Sprint 15)**: Natural-language expedition drafting (`POST /api/copilot/drafts/generate`, `/refine`, `/approve`) plus persistent, trip-aware advisory chat (`POST /api/copilot/discuss` via `/copilot` and `<GlobalCopilotDrawer />` in `MainLayout`) powered by an optional, provider-agnostic Gemini Interactions API abstraction (`IExpeditionDraftGenerator` & `IExpeditionPlanAdvisor`) paired with server-side authoritative Google Places API (New) resolution, Routes API distance + deterministic fuel computation (`PendingRoute` safe fallback), client-held ephemeral drafts & scoped chat history with `sessionStorage` recovery, approval-time Places verification, race-safe idempotent trip persistence (`Trip.ApprovalIdempotencyKey`), per-user rate limiting, RFC 7807 `422`/`429`/`503`/`504` mappings, and manual-first fallback to `/trips/new`.
 * **Product Features (Sprints 1–9)**: Trip Lifecycle Management, Google Places Autocomplete, Route Visualization, Itinerary Management, Budget Planning & Smart Fuel Calculator, Actual Expense Log & Budget vs Actual Analysis, Preparation Checklists, Overview Command Center Dashboard, Accommodation & Stay Planning, Travel Documents, Emergency Contacts, Derived Trip Readiness Score, Printable Trip Summary Report, and Trip Memories.
 * **Backend Architecture Hardening (Sprint 10)**: MediatR & CQRS Standardization with `ISender`, Application-level `IUnitOfWork` and Transaction Boundaries, Read-Model Projections with `AsNoTracking`, Domain-Driven Design boundary refinement (`Trip.SynchronizeLifecycle`, `TripStopReconciler`), RFC 7807 `ProblemDetails` and `FluentValidation` MediatR pipeline, Explicit EF Core configurations & Foreign Key Indexing, Centralized `IAuditableEntity` timestamps in `DbContext`, Configuration-Driven CORS, and a multi-tier Testing Architecture (`Domain.Tests`, `Application.Tests`, `Api.IntegrationTests`).
 * **Frontend Architecture & UX Resilience (Sprint 11)**: TanStack Query cache invalidation policies, standardized Zod validation schemas, accessible component primitives, and resilient error/loading states.
@@ -172,8 +172,8 @@ dotnet ef database update --project ../RidePlanner.Infrastructure --startup-proj
 - **Backend API**: `dotnet run --project backend/RidePlanner/RidePlanner.Api` (Listens on `http://localhost:5084`)
 - **Frontend SPA**: `cd frontend && npm install && npm run dev` (Listens on `http://localhost:5173`)
 - **Local Docker Compose (API + PostgreSQL)**: `docker compose -f backend/compose.yaml up -d` (Listens on `http://localhost:8080`)
-- **Run Backend Tests**: `dotnet test backend/RidePlanner/RidePlanner.slnx` (79 Domain + 75 Application + 162 filtered API Integration tests verified locally; full suite executes in CI)
-- **Run Frontend Tests**: `cd frontend && npm run test` (117 automated tests across 22 Vitest suites)
+- **Run Backend Tests**: `dotnet test backend/RidePlanner/RidePlanner.slnx` (79 Domain + 77 Application + 163 filtered API Integration tests verified locally; full suite executes in CI)
+- **Run Frontend Tests**: `cd frontend && npm run test` (119 automated tests across 23 Vitest suites)
 
 ---
 
