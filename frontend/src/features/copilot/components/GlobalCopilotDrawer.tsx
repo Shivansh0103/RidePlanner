@@ -2,6 +2,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -53,6 +54,9 @@ export function GlobalCopilotDrawer({
     Record<string, CopilotChatMessage[]>
   >({});
   const [errorByScope, setErrorByScope] = useState<Record<string, string | null>>({});
+  const [fuelRefreshByScope, setFuelRefreshByScope] = useState<
+    Record<string, { distanceKm: number | null } | null>
+  >({});
 
   const isOnCopilotPage = location.pathname === "/copilot";
   const scopeKey = currentTripId ? `trip:${currentTripId}` : "global";
@@ -193,7 +197,7 @@ export function GlobalCopilotDrawer({
     setErrorByScope((prev) => ({ ...prev, [scopeKey]: null }));
 
     try {
-      await applyEditsMutation.mutateAsync({
+      const result = await applyEditsMutation.mutateAsync({
         tripId: currentTripId,
         request: { proposedEdits: edits },
       });
@@ -205,6 +209,15 @@ export function GlobalCopilotDrawer({
       );
       setMessagesByScope((prev) => ({ ...prev, [scopeKey]: next }));
       saveDrawerChatHistory(scopeKey, next);
+
+      if (result.routeChanged) {
+        setFuelRefreshByScope((prev) => ({
+          ...prev,
+          [scopeKey]: {
+            distanceKm: result.updatedRouteDistanceKm ?? null,
+          },
+        }));
+      }
     } catch (err) {
       setErrorByScope((prev) => ({
         ...prev,
@@ -230,10 +243,22 @@ export function GlobalCopilotDrawer({
     });
   };
 
+  const fuelRefreshNotice = fuelRefreshByScope[scopeKey] ?? null;
+
+  const handleOpenBudgetTab = () => {
+    if (!currentTripId) {
+      return;
+    }
+    setFuelRefreshByScope((prev) => ({ ...prev, [scopeKey]: null }));
+    setOpen(false);
+    navigate(`/trips/${currentTripId}?tab=budget`);
+  };
+
   const handleClearChat = () => {
     setMessagesByScope((prev) => ({ ...prev, [scopeKey]: [] }));
     saveDrawerChatHistory(scopeKey, []);
     setErrorByScope((prev) => ({ ...prev, [scopeKey]: null }));
+    setFuelRefreshByScope((prev) => ({ ...prev, [scopeKey]: null }));
   };
 
   return (
@@ -369,6 +394,31 @@ export function GlobalCopilotDrawer({
             </IconButton>
           </Stack>
         </Box>
+
+        {/* Post-Edit Route & Fuel Refresh Notice */}
+        {fuelRefreshNotice && currentTripId && (
+          <Alert
+            severity="info"
+            onClose={() =>
+              setFuelRefreshByScope((prev) => ({ ...prev, [scopeKey]: null }))
+            }
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                onClick={handleOpenBudgetTab}
+                sx={{ textTransform: "none", fontWeight: 700 }}
+              >
+                Open Budget &amp; Costs
+              </Button>
+            }
+            sx={{ mx: 2, mt: 1.5, borderRadius: 2 }}
+          >
+            {fuelRefreshNotice.distanceKm !== null
+              ? `Route updated (now ${fuelRefreshNotice.distanceKm.toFixed(1)} km). Refresh your fuel estimate to match.`
+              : "Your route stops changed. Open Budget & Costs to refresh your fuel estimate."}
+          </Alert>
+        )}
 
         {/* Scrollable Chat Area */}
         <Box sx={{ flex: 1, minHeight: 0, p: 2, display: "flex", flexDirection: "column" }}>

@@ -266,6 +266,8 @@ export interface ApplyProposedTripEditsResponse {
   budgetEstimatesRemovedCount?: number;
   checklistItemsRemovedCount?: number;
   accommodationsAddedCount?: number;
+  routeChanged?: boolean;
+  updatedRouteDistanceKm?: number | null;
 }
 
 export interface CopilotChatMessage {

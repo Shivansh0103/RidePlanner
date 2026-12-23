@@ -97,4 +97,6 @@ public sealed record ApplyProposedTripEditsResponse(
     int BudgetEstimatesUpdatedCount = 0,
     int BudgetEstimatesRemovedCount = 0,
     int ChecklistItemsRemovedCount = 0,
-    int AccommodationsAddedCount = 0);
+    int AccommodationsAddedCount = 0,
+    bool RouteChanged = false,
+    decimal? UpdatedRouteDistanceKm = null);

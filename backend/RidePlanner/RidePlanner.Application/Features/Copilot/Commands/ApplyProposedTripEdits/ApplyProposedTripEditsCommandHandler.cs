@@ -22,6 +22,7 @@ public sealed class ApplyProposedTripEditsCommandHandler
     private readonly IPlaceResolutionService _placeResolutionService;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IRouteDistanceService? _routeDistanceService;
 
     public ApplyProposedTripEditsCommandHandler(
         ITripRepository tripRepository,
@@ -30,7 +31,8 @@ public sealed class ApplyProposedTripEditsCommandHandler
         IChecklistRepository checklistRepository,
         IPlaceResolutionService placeResolutionService,
         ICurrentUserService currentUserService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IRouteDistanceService? routeDistanceService = null)
     {
         _tripRepository = tripRepository;
         _tripStopRepository = tripStopRepository;
@@ -39,6 +41,7 @@ public sealed class ApplyProposedTripEditsCommandHandler
         _placeResolutionService = placeResolutionService;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
+        _routeDistanceService = routeDistanceService;
     }
 
     public async Task<ApplyProposedTripEditsResponse> Handle(
@@ -91,6 +94,8 @@ public sealed class ApplyProposedTripEditsCommandHandler
         var stopsReorderedCount = 0;
         var stopsUpdatedCount = 0;
         var stopsRemovedCount = 0;
+        var stopRelocated = false;
+        var finalOrderedStops = new List<TripStop>();
         var stopsToAdd = edits.StopsToAdd ?? [];
         var stopsToUpdate = edits.StopsToUpdate ?? [];
         var stopsToRemove = edits.StopsToRemove ?? [];
@@ -164,6 +169,7 @@ public sealed class ApplyProposedTripEditsCommandHandler
                     newAddress = verified.FormattedAddress;
                     newLat = verified.Latitude;
                     newLng = verified.Longitude;
+                    stopRelocated = true;
                 }
 
                 var newName = !string.IsNullOrWhiteSpace(upd.UpdatedName) ? upd.UpdatedName.Trim() : stop.Name;
@@ -306,6 +312,8 @@ public sealed class ApplyProposedTripEditsCommandHandler
 
                 stop.SetDisplayOrder(targetOrder);
             }
+
+            finalOrderedStops = workingOrder;
         }
 
         // 2c. Add accommodations linked to existing or newly created stops
@@ -512,6 +520,33 @@ public sealed class ApplyProposedTripEditsCommandHandler
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+        var routeChanged = stopsAddedCount > 0 || stopsReorderedCount > 0 || stopsRemovedCount > 0 || stopRelocated;
+        decimal? updatedRouteDistanceKm = null;
+
+        if (routeChanged && _routeDistanceService is not null)
+        {
+            var waypoints = finalOrderedStops
+                .Where(s => !string.IsNullOrWhiteSpace(s.PlaceId) && s.Latitude.HasValue && s.Longitude.HasValue)
+                .Select(s => new VerifiedWaypoint(s.PlaceId!, s.Latitude!.Value, s.Longitude!.Value))
+                .ToList();
+
+            if (waypoints.Count >= 2)
+            {
+                try
+                {
+                    var routeResult = await _routeDistanceService.ComputeDrivingDistanceKmAsync(waypoints, cancellationToken);
+                    if (routeResult.IsAvailable && routeResult.DistanceKm.HasValue && routeResult.DistanceKm.Value > 0m)
+                    {
+                        updatedRouteDistanceKm = Math.Round(routeResult.DistanceKm.Value, 1, MidpointRounding.AwayFromZero);
+                    }
+                }
+                catch
+                {
+                    // Route distance lookup is advisory post-commit; never fail approved stop edits.
+                }
+            }
+        }
+
         return new ApplyProposedTripEditsResponse(
             trip.Id,
             metadataUpdated,
@@ -524,7 +559,9 @@ public sealed class ApplyProposedTripEditsCommandHandler
             budgetEstimatesUpdatedCount,
             budgetEstimatesRemovedCount,
             checklistItemsRemovedCount,
-            accommodationsAddedCount);
+            accommodationsAddedCount,
+            routeChanged,
+            updatedRouteDistanceKm);
     }
 
     private static int ResolveStopInsertIndex(

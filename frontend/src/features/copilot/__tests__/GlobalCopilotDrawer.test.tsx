@@ -404,6 +404,8 @@ describe("GlobalCopilotDrawer", () => {
         checklistItemsAddedCount: 0,
         stopsUpdatedCount: 1,
         stopsRemovedCount: 1,
+        routeChanged: true,
+        updatedRouteDistanceKm: 287.4,
       });
 
     renderDrawerAtRoute("/trips/trip-123", "trip-123", {
@@ -436,6 +438,12 @@ describe("GlobalCopilotDrawer", () => {
     await waitFor(() => {
       expect(applySpy).toHaveBeenCalledTimes(1);
     });
+    await waitFor(() => {
+      expect(screen.getByText(/now 287\.4 km/i)).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole("button", { name: /open budget & costs/i })
+    ).toBeInTheDocument();
     expect(applySpy).toHaveBeenCalledWith(
       "trip-123",
       {

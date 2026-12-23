@@ -92,6 +92,14 @@ public class CopilotApplyEditsTests
         }
     }
 
+    private sealed class StubRouteDistanceService(decimal distanceKm) : IRouteDistanceService
+    {
+        public Task<RouteDistanceResult> ComputeDrivingDistanceKmAsync(
+            IReadOnlyList<VerifiedWaypoint> orderedWaypoints,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new RouteDistanceResult(true, distanceKm, null));
+    }
+
     [Fact]
     public async Task ApplyHandler_VerifiesPlaceServerSide_UpdatesTripBudgetAndChecklistAtomically()
     {
@@ -247,7 +255,8 @@ public class CopilotApplyEditsTests
             new StubChecklistRepo([]),
             new StubPlaceVerifier(returnsVerified: true),
             new StubCurrentUser(userId),
-            uow);
+            uow,
+            new StubRouteDistanceService(287.44m));
 
         // 1. Positional insertion: insert Neemrana right after Stop #1 (Delhi), before Jaipur.
         var insertResult = await handler.Handle(new ApplyProposedTripEditsCommand(
@@ -267,6 +276,8 @@ public class CopilotApplyEditsTests
                 ])));
 
         Assert.Equal(1, insertResult.StopsAddedCount);
+        Assert.True(insertResult.RouteChanged);
+        Assert.Equal(287.4m, insertResult.UpdatedRouteDistanceKm);
         Assert.Equal(1, delhi.DisplayOrder);
         Assert.Equal(2, stopRepo.AddedStops[0].DisplayOrder);
         Assert.Equal(3, jaipur.DisplayOrder);
