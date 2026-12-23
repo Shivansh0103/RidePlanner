@@ -171,9 +171,14 @@ To keep implementation boundaries unambiguous, the table below separates **verif
 
 ---
 
-## 6. Proposed Sprint 15 Architecture Decision Records (ADRs)
+## 6. Sprint 15 Architecture Decision Records (ADRs)
 
-> **Documentation Note:** The decisions below (`ADR-0023` through `ADR-0027`) are **proposed Sprint 15 architectural decisions** documented within this sprint plan—extending the existing repository sequence ([0001–0022](../ADRs/0022-authentication-endpoint-rate-limiting.md))—and do **not** yet exist as standalone files under [docs/ADRs/](../ADRs). Standalone ADR files may be extracted during implementation if desired.
+> **Documentation Note:** The decisions below (`ADR-0023` through `ADR-0027`) have been extracted into standalone ADR files under [docs/ADRs/](../ADRs) — extending the existing sequence ([0001–0022](../ADRs/0022-authentication-endpoint-rate-limiting.md)):
+> - [0023 — Client-Held Ephemeral ExpeditionDrafts](../ADRs/0023-client-held-ephemeral-expedition-drafts.md)
+> - [0024 — Provider-Agnostic AI Abstractions & Gemini Interactions API](../ADRs/0024-provider-agnostic-ai-abstractions-and-gemini.md)
+> - [0025 — Server-Side Google Places Authority & Approval Verification](../ADRs/0025-server-side-google-places-authority.md)
+> - [0026 — Optional AI Configuration & Graceful Degradation](../ADRs/0026-optional-ai-and-graceful-degradation.md)
+> - [0027 — Explicit Approval Gate & Race-Safe Idempotent Persistence](../ADRs/0027-explicit-approval-gate-and-idempotent-persistence.md)
 
 ### ADR-0023 (Proposed): Client-Held Ephemeral `ExpeditionDraft`s vs. Database Draft Persistence
 - **Problem:** Users need iterative review, manual edits, and conversational refinement before creating a trip, without polluting PostgreSQL with abandoned AI proposals.
