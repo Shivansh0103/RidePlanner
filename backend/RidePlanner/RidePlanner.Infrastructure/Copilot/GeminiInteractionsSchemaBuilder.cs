@@ -198,6 +198,109 @@ internal static class GeminiInteractionsSchemaBuilder
                 {
                     type = "string",
                     @enum = new[] { "Prompt", "Refine", "None" }
+                },
+                proposedEdits = new
+                {
+                    type = "object",
+                    description = "Optional structured edits for an already-saved trip when the rider asks to modify dates, add stops, add budget items, or add checklist items. Omit or leave arrays empty when purely answering a question or when no saved trip is loaded.",
+                    properties = new
+                    {
+                        summary = new { type = "string", description = "Short 1-line summary of the proposed changes." },
+                        metadataUpdate = new
+                        {
+                            type = "object",
+                            properties = new
+                            {
+                                updatedName = new { type = "string" },
+                                updatedDescription = new { type = "string" },
+                                updatedStartDate = new { type = "string", description = "ISO date YYYY-MM-DD or empty string." },
+                                updatedEndDate = new { type = "string", description = "ISO date YYYY-MM-DD or empty string." }
+                            }
+                        },
+                        stopsToAdd = new
+                        {
+                            type = "array",
+                            description = "New stops to append (max 5). Intent fields only — NEVER invent PlaceIds or coordinates.",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    draftStopKey = new { type = "string" },
+                                    dayNumber = new { type = "integer" },
+                                    name = new { type = "string" },
+                                    searchQuery = new { type = "string" },
+                                    approximateLocation = new { type = "string" },
+                                    category = new
+                                    {
+                                        type = "string",
+                                        @enum = new[] { "Destination", "Hotel", "Fuel", "Food", "Break", "Attraction", "Checkpoint" }
+                                    },
+                                    arrivalDate = new { type = "string" },
+                                    departureDate = new { type = "string" },
+                                    notes = new { type = "string" },
+                                    insertAfterDisplayOrder = new
+                                    {
+                                        type = "integer",
+                                        description = "0-based insertion point relative to existing stops (0 = before stop #1, 1 = right after stop #1, etc.) so intermediate/morning stops stay in chronological route order."
+                                    }
+                                },
+                                required = new[] { "draftStopKey", "dayNumber", "name", "searchQuery", "category", "arrivalDate", "departureDate" }
+                            }
+                        },
+                        reorderedStops = new
+                        {
+                            type = "array",
+                            description = "Optional full reordered sequence of existing stops using their exact [id:...] UUIDs and 1-based newDisplayOrder.",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    stopId = new { type = "string" },
+                                    name = new { type = "string" },
+                                    newDisplayOrder = new { type = "integer" }
+                                },
+                                required = new[] { "stopId", "name", "newDisplayOrder" }
+                            }
+                        },
+                        nonFuelEstimatesToAdd = new
+                        {
+                            type = "array",
+                            description = "New non-fuel budget estimates only (NEVER Fuel).",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    category = new
+                                    {
+                                        type = "string",
+                                        @enum = new[] { "Accommodation", "Food", "TollsAndPermits", "Miscellaneous" }
+                                    },
+                                    name = new { type = "string" },
+                                    estimatedAmount = new { type = "number" }
+                                },
+                                required = new[] { "category", "name", "estimatedAmount" }
+                            }
+                        },
+                        checklistItemsToAdd = new
+                        {
+                            type = "array",
+                            description = "New preparation checklist items to add.",
+                            items = new
+                            {
+                                type = "object",
+                                properties = new
+                                {
+                                    categoryName = new { type = "string", description = "Category e.g. Documents, Riding Gear, Bike & Emergency, Clothing." },
+                                    title = new { type = "string" },
+                                    isRequired = new { type = "boolean" }
+                                },
+                                required = new[] { "categoryName", "title", "isRequired" }
+                            }
+                        }
+                    }
                 }
             },
             required = new[] { "reply", "suggestedActionKind" }

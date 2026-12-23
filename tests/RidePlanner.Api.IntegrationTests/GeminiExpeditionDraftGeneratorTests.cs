@@ -78,6 +78,7 @@ public class GeminiExpeditionDraftGeneratorTests
         {
             ApiKey = "test-gemini-key",
             Model = "gemini-2.5-flash",
+            FallbackModel = null,
             BaseUrl = "https://generativelanguage.googleapis.com",
             InteractionsPath = "/v1beta/interactions",
             MaxOutputTokens = 4096,
@@ -524,5 +525,124 @@ public class GeminiExpeditionDraftGeneratorTests
         Assert.Contains("280 km", result.Reply);
         Assert.Equal("Prompt", result.SuggestedActionKind);
         Assert.Contains("Nahargarh", result.SuggestedAction);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WhenPrimaryReturns503WithLongRetryAfter_FailsOverToFallbackModel()
+    {
+        var handler = new QueuedHttpMessageHandler();
+        handler.EnqueueResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"error":{"code":503,"message":"gemini-3.6-flash is currently experiencing high demand."}}""",
+            retryAfter: TimeSpan.FromSeconds(30));
+        handler.EnqueueResponse(
+            HttpStatusCode.OK,
+            WrapInInteractionsStepsResponse(ValidDraftJson(), 120, 350));
+
+        var settings = CreateEnabledSettings();
+        settings.Gemini.Model = "gemini-3.6-flash";
+        settings.Gemini.FallbackModel = "gemini-3.5-flash-lite";
+        settings.Gemini.TotalTimeoutSeconds = 35;
+
+        var generator = new GeminiExpeditionDraftGenerator(
+            new HttpClient(handler),
+            Options.Create(settings),
+            NullLogger<GeminiExpeditionDraftGenerator>.Instance,
+            (_, _) => Task.CompletedTask,
+            () => 0.5);
+
+        var result = await generator.GenerateAsync(CreateSampleRequest());
+
+        Assert.Equal(2, handler.Requests.Count);
+        using var firstDoc = JsonDocument.Parse(handler.RequestBodies[0]);
+        using var secondDoc = JsonDocument.Parse(handler.RequestBodies[1]);
+        Assert.Equal("gemini-3.6-flash", firstDoc.RootElement.GetProperty("model").GetString());
+        Assert.Equal("gemini-3.5-flash-lite", secondDoc.RootElement.GetProperty("model").GetString());
+        Assert.Equal("gemini-3.5-flash-lite", result.ModelName);
+        Assert.Equal("Delhi to Ladakh Himalayan Run", result.Draft.Metadata.Name);
+    }
+
+    [Fact]
+    public async Task GenerateAsync_WhenFallbackAlsoReturns503_RotatesBackToPrimaryInsteadOfRetryingSameOverloadedModel()
+    {
+        var handler = new QueuedHttpMessageHandler();
+        handler.EnqueueResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"error":{"code":503,"message":"gemini-3.5-flash-lite temporarily busy."}}""");
+        handler.EnqueueResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"error":{"code":503,"message":"gemini-3.6-flash is currently experiencing high demand."}}""");
+        handler.EnqueueResponse(
+            HttpStatusCode.OK,
+            WrapInInteractionsStepsResponse(ValidDraftJson(), 110, 320));
+
+        var settings = CreateEnabledSettings();
+        settings.Gemini.Model = "gemini-3.5-flash-lite";
+        settings.Gemini.FallbackModel = "gemini-3.6-flash";
+        settings.Gemini.MaxRetries = 2;
+        settings.Gemini.TotalTimeoutSeconds = 35;
+
+        var generator = new GeminiExpeditionDraftGenerator(
+            new HttpClient(handler),
+            Options.Create(settings),
+            NullLogger<GeminiExpeditionDraftGenerator>.Instance,
+            (_, _) => Task.CompletedTask,
+            () => 0.5);
+
+        var result = await generator.GenerateAsync(CreateSampleRequest());
+
+        Assert.Equal(3, handler.Requests.Count);
+        using var doc0 = JsonDocument.Parse(handler.RequestBodies[0]);
+        using var doc1 = JsonDocument.Parse(handler.RequestBodies[1]);
+        using var doc2 = JsonDocument.Parse(handler.RequestBodies[2]);
+        Assert.Equal("gemini-3.5-flash-lite", doc0.RootElement.GetProperty("model").GetString());
+        Assert.Equal("gemini-3.6-flash", doc1.RootElement.GetProperty("model").GetString());
+        Assert.Equal("gemini-3.5-flash-lite", doc2.RootElement.GetProperty("model").GetString());
+        Assert.Equal("gemini-3.5-flash-lite", result.ModelName);
+    }
+
+    [Fact]
+    public async Task DiscussAsync_SupportsMultipleConfiguredFallbackModelsAndReportsTriedModelsOnExhaustion()
+    {
+        var handler = new QueuedHttpMessageHandler();
+        handler.EnqueueResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"error":{"code":503,"message":"gemini-3.5-flash-lite busy."}}""");
+        handler.EnqueueResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"error":{"code":503,"message":"gemini-3.6-flash is currently experiencing high demand."}}""");
+        handler.EnqueueResponse(
+            HttpStatusCode.ServiceUnavailable,
+            """{"error":{"code":503,"message":"gemini-2.5-flash busy."}}""");
+
+        var settings = CreateEnabledSettings();
+        settings.Gemini.Model = "gemini-3.5-flash-lite";
+        settings.Gemini.FallbackModel = "gemini-3.6-flash";
+        settings.Gemini.FallbackModels = ["gemini-2.5-flash"];
+        settings.Gemini.MaxRetries = 2;
+        settings.Gemini.DiscussTotalTimeoutSeconds = 35;
+
+        var generator = new GeminiExpeditionDraftGenerator(
+            new HttpClient(handler),
+            Options.Create(settings),
+            NullLogger<GeminiExpeditionDraftGenerator>.Instance,
+            (_, _) => Task.CompletedTask,
+            () => 0.5);
+
+        var ex = await Assert.ThrowsAsync<CopilotUnavailableException>(() =>
+            generator.DiscussAsync(new AiPlanDiscussionRequest(
+                Message: "Are 2 days enough?",
+                History: [],
+                CurrentDraft: null,
+                CurrentPrompt: "Delhi to Jaipur",
+                PreferredCurrencyCode: "INR",
+                PreferredDistanceUnit: DistanceUnit.Kilometers,
+                DefaultVehicleName: null,
+                DefaultFuelEfficiencyKmPerLitre: null)));
+
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Contains("gemini-3.5-flash-lite", ex.Message);
+        Assert.Contains("gemini-3.6-flash", ex.Message);
+        Assert.Contains("gemini-2.5-flash", ex.Message);
     }
 }

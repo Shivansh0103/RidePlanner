@@ -20,7 +20,11 @@ public sealed class GeminiSettings
 {
     public string ApiKey { get; set; } = string.Empty;
 
-    public string Model { get; set; } = "gemini-3.6-flash";
+    public string Model { get; set; } = "gemini-3.5-flash-lite";
+
+    public string? FallbackModel { get; set; } = "gemini-3.6-flash";
+
+    public List<string> FallbackModels { get; set; } = [];
 
     public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com";
 
@@ -36,7 +40,7 @@ public sealed class GeminiSettings
 
     public int RefineTotalTimeoutSeconds { get; set; } = 45;
 
-    public int DiscussTotalTimeoutSeconds { get; set; } = 30;
+    public int DiscussTotalTimeoutSeconds { get; set; } = 40;
 
     public int MaxRetries { get; set; } = 2;
 

@@ -92,6 +92,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         totalCts.CancelAfter(TimeSpan.FromSeconds(totalTimeoutSeconds));
 
         var totalRetries = 0;
+        var modelUsed = _settings.Gemini.Model;
         var inputText = BuildDiscussionPrompt(request);
 
         try
@@ -105,13 +106,15 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 responseSchemaOverride: GeminiInteractionsSchemaBuilder.GetAdvisoryChatSchema());
 
             totalRetries = attempt.RetryCount;
-            var (reply, suggestedAction, suggestedKind) = ParseAdvisoryReply(
+            modelUsed = attempt.ModelUsed;
+            var (reply, suggestedAction, suggestedKind, rawProposedEdits) = ParseAdvisoryReply(
                 attempt.RawText,
                 request.CurrentDraft is not null,
-                request.PersistedTrip is not null);
+                request.PersistedTrip);
 
             LogTelemetry(
                 operation: "Discuss",
+                modelUsed: modelUsed,
                 latencyMs: stopwatch.ElapsedMilliseconds,
                 retryCount: totalRetries,
                 schemaCorrectionAttempted: false,
@@ -124,29 +127,30 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 suggestedAction,
                 suggestedKind,
                 ProviderName,
-                _settings.Gemini.Model,
+                modelUsed,
                 totalRetries,
                 attempt.InputTokens,
-                attempt.OutputTokens);
+                attempt.OutputTokens,
+                rawProposedEdits);
         }
         catch (CopilotRateLimitException)
         {
-            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "429");
+            LogTelemetry("Discuss", modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "429");
             throw;
         }
         catch (CopilotUnavailableException)
         {
-            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "503");
+            LogTelemetry("Discuss", modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "503");
             throw;
         }
         catch (CopilotTimeoutException)
         {
-            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "504");
+            LogTelemetry("Discuss", modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "504");
             throw;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            LogTelemetry("Discuss", stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "504");
+            LogTelemetry("Discuss", modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, false, null, null, "504");
             throw new CopilotTimeoutException("AI plan discussion exceeded the configured time budget.");
         }
     }
@@ -172,6 +176,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         var totalOutputTokens = 0;
         var hasUsage = false;
         var schemaCorrectionAttempted = false;
+        var modelUsed = _settings.Gemini.Model;
 
         try
         {
@@ -182,17 +187,18 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 cancellationToken);
 
             totalRetries += firstAttempt.RetryCount;
+            modelUsed = firstAttempt.ModelUsed;
             AccumulateTokens(firstAttempt, ref totalInputTokens, ref totalOutputTokens, ref hasUsage);
 
             if (TryParseAndValidateRawDraft(firstAttempt.RawText, out var draft, out var parseErrors))
             {
-                LogTelemetry(operation, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
+                LogTelemetry(operation, modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
                     hasUsage ? totalInputTokens : null, hasUsage ? totalOutputTokens : null, "Success");
 
                 return new AiDraftGenerationResult(
                     draft!,
                     ProviderName,
-                    _settings.Gemini.Model,
+                    modelUsed,
                     totalRetries,
                     SchemaCorrectionAttempted: false,
                     hasUsage ? totalInputTokens : null,
@@ -209,24 +215,25 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 cancellationToken);
 
             totalRetries += correctionAttempt.RetryCount;
+            modelUsed = correctionAttempt.ModelUsed;
             AccumulateTokens(correctionAttempt, ref totalInputTokens, ref totalOutputTokens, ref hasUsage);
 
             if (TryParseAndValidateRawDraft(correctionAttempt.RawText, out var correctedDraft, out var correctedErrors))
             {
-                LogTelemetry(operation, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
+                LogTelemetry(operation, modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
                     hasUsage ? totalInputTokens : null, hasUsage ? totalOutputTokens : null, "SuccessAfterSchemaCorrection");
 
                 return new AiDraftGenerationResult(
                     correctedDraft!,
                     ProviderName,
-                    _settings.Gemini.Model,
+                    modelUsed,
                     totalRetries,
                     SchemaCorrectionAttempted: true,
                     hasUsage ? totalInputTokens : null,
                     hasUsage ? totalOutputTokens : null);
             }
 
-            LogTelemetry(operation, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
+            LogTelemetry(operation, modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
                 hasUsage ? totalInputTokens : null, hasUsage ? totalOutputTokens : null, "422");
 
             throw new CopilotInvalidOutputException(
@@ -235,25 +242,25 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         }
         catch (CopilotRateLimitException)
         {
-            LogTelemetry(operation, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
+            LogTelemetry(operation, modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
                 hasUsage ? totalInputTokens : null, hasUsage ? totalOutputTokens : null, "429");
             throw;
         }
         catch (CopilotUnavailableException)
         {
-            LogTelemetry(operation, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
+            LogTelemetry(operation, modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
                 hasUsage ? totalInputTokens : null, hasUsage ? totalOutputTokens : null, "503");
             throw;
         }
         catch (CopilotTimeoutException)
         {
-            LogTelemetry(operation, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
+            LogTelemetry(operation, modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
                 hasUsage ? totalInputTokens : null, hasUsage ? totalOutputTokens : null, "504");
             throw;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            LogTelemetry(operation, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
+            LogTelemetry(operation, modelUsed, stopwatch.ElapsedMilliseconds, totalRetries, schemaCorrectionAttempted,
                 hasUsage ? totalInputTokens : null, hasUsage ? totalOutputTokens : null, "504");
             throw new CopilotTimeoutException("AI expedition generation exceeded the configured time budget.");
         }
@@ -269,6 +276,10 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
     {
         var maxRetries = Math.Max(0, _settings.Gemini.MaxRetries);
         var endpointUri = BuildEndpointUri();
+        var candidates = BuildModelCandidates();
+        var modelIndex = 0;
+        var untriedFailovers = candidates.Count - 1;
+        var attemptedModels = new List<string>(candidates.Count);
 
         for (var attempt = 0; attempt <= maxRetries; attempt++)
         {
@@ -282,6 +293,12 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 throw new CopilotTimeoutException("AI expedition generation exceeded the total request deadline.");
             }
 
+            var activeModel = candidates[modelIndex];
+            if (!attemptedModels.Contains(activeModel, StringComparer.OrdinalIgnoreCase))
+            {
+                attemptedModels.Add(activeModel);
+            }
+
             using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(totalToken);
             attemptCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, _settings.Gemini.PerAttemptTimeoutSeconds)));
 
@@ -290,6 +307,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             {
                 using var httpRequest = BuildHttpRequest(
                     endpointUri,
+                    activeModel,
                     inputText,
                     systemInstructionOverride,
                     responseSchemaOverride);
@@ -301,6 +319,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                     var parsed = ParseInteractionsEnvelope(responseJson);
                     return new GeminiHttpAttemptResult(
                         parsed.Text,
+                        activeModel,
                         attempt,
                         parsed.InputTokens,
                         parsed.OutputTokens);
@@ -311,7 +330,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 _logger.LogWarning(
                     "Gemini request failed with HTTP {StatusCode} on model {Model}. ProviderError={ProviderError}",
                     (int)statusCode,
-                    _settings.Gemini.Model,
+                    activeModel,
                     providerMessage ?? "none");
 
                 if (!IsRetryableStatusCode(statusCode))
@@ -328,15 +347,31 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
                 if (attempt == maxRetries)
                 {
-                    ThrowExhaustedException(statusCode, ExtractRetryAfterSeconds(response), providerMessage);
+                    ThrowExhaustedException(statusCode, ExtractRetryAfterSeconds(response), providerMessage, attemptedModels);
                 }
 
-                var delay = ComputeRetryDelay(response, attempt, deadlineUtc, statusCode, providerMessage);
+                var rotated = TryAdvanceModel(candidates, ref modelIndex, deadlineUtc, (int)statusCode);
+                if (rotated && untriedFailovers > 0)
+                {
+                    untriedFailovers--;
+                    await _delayAsync(TimeSpan.FromMilliseconds(150), totalToken);
+                    continue;
+                }
+
+                var delay = ComputeRetryDelay(response, attempt, deadlineUtc, statusCode, providerMessage, attemptedModels);
                 await _delayAsync(delay, totalToken);
             }
             catch (HttpRequestException) when (attempt < maxRetries)
             {
-                var delay = ComputeBackoffDelay(attempt, deadlineUtc, HttpStatusCode.ServiceUnavailable);
+                var rotated = TryAdvanceModel(candidates, ref modelIndex, deadlineUtc, 503);
+                if (rotated && untriedFailovers > 0)
+                {
+                    untriedFailovers--;
+                    await _delayAsync(TimeSpan.FromMilliseconds(150), totalToken);
+                    continue;
+                }
+
+                var delay = ComputeBackoffDelay(attempt, deadlineUtc, HttpStatusCode.ServiceUnavailable, null, attemptedModels);
                 await _delayAsync(delay, totalToken);
             }
             catch (HttpRequestException)
@@ -346,7 +381,15 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             catch (OperationCanceledException) when (!callerToken.IsCancellationRequested && !totalToken.IsCancellationRequested && attempt < maxRetries)
             {
                 // Per-attempt timeout only; total deadline still has budget.
-                var delay = ComputeBackoffDelay(attempt, deadlineUtc, HttpStatusCode.GatewayTimeout);
+                var rotated = TryAdvanceModel(candidates, ref modelIndex, deadlineUtc, 504);
+                if (rotated && untriedFailovers > 0)
+                {
+                    untriedFailovers--;
+                    await _delayAsync(TimeSpan.FromMilliseconds(150), totalToken);
+                    continue;
+                }
+
+                var delay = ComputeBackoffDelay(attempt, deadlineUtc, HttpStatusCode.GatewayTimeout, null, attemptedModels);
                 await _delayAsync(delay, totalToken);
             }
             catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
@@ -362,8 +405,86 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         throw new CopilotUnavailableException("AI provider is temporarily unavailable.");
     }
 
+    private IReadOnlyList<string> BuildModelCandidates()
+    {
+        var candidates = new List<string>();
+
+        static void AddUnique(List<string> list, string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+            {
+                return;
+            }
+
+            var trimmed = candidate.Trim();
+            if (!list.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+            {
+                list.Add(trimmed);
+            }
+        }
+
+        var primary = _settings.Gemini.Model?.Trim() ?? string.Empty;
+        AddUnique(candidates, primary);
+
+        var configuredFallback = _settings.Gemini.FallbackModel;
+        if (!string.IsNullOrWhiteSpace(configuredFallback))
+        {
+            var trimmedFallback = configuredFallback.Trim();
+            if (!string.Equals(trimmedFallback, primary, StringComparison.OrdinalIgnoreCase))
+            {
+                AddUnique(candidates, trimmedFallback);
+            }
+            else if (!string.Equals(primary, "gemini-3.5-flash-lite", StringComparison.OrdinalIgnoreCase))
+            {
+                // If a developer overrode Model to the default fallback (e.g. gemini-3.6-flash via user-secrets),
+                // fail over cleanly to gemini-3.5-flash-lite so high-demand bursts still recover.
+                AddUnique(candidates, "gemini-3.5-flash-lite");
+            }
+        }
+
+        if (_settings.Gemini.FallbackModels is { Count: > 0 })
+        {
+            foreach (var extra in _settings.Gemini.FallbackModels)
+            {
+                AddUnique(candidates, extra);
+            }
+        }
+
+        return candidates;
+    }
+
+    private bool TryAdvanceModel(
+        IReadOnlyList<string> candidates,
+        ref int modelIndex,
+        DateTimeOffset deadlineUtc,
+        int statusCode)
+    {
+        if (candidates.Count <= 1)
+        {
+            return false;
+        }
+
+        if (deadlineUtc - DateTimeOffset.UtcNow < TimeSpan.FromSeconds(2))
+        {
+            return false;
+        }
+
+        var previousModel = candidates[modelIndex];
+        modelIndex = (modelIndex + 1) % candidates.Count;
+        var nextModel = candidates[modelIndex];
+
+        _logger.LogInformation(
+            "Rotating Copilot Gemini model from {PrimaryModel} to {FallbackModel} after HTTP {StatusCode}.",
+            previousModel,
+            nextModel,
+            statusCode);
+
+        return true;
+    }
+
     private HttpRequestMessage BuildHttpRequest(
         Uri endpointUri,
+        string model,
         string inputText,
         string? systemInstructionOverride = null,
         JsonElement? responseSchemaOverride = null)
@@ -388,7 +509,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
         var payload = new
         {
-            model = _settings.Gemini.Model,
+            model,
             input = inputText,
             system_instruction = systemInstructionOverride ?? BuildSystemInstruction(),
             response_format = new
@@ -453,7 +574,8 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         int attempt,
         DateTimeOffset deadlineUtc,
         HttpStatusCode statusCode,
-        string? providerMessage = null)
+        string? providerMessage = null,
+        IReadOnlyCollection<string>? attemptedModels = null)
     {
         var retryAfterSeconds = ExtractRetryAfterSeconds(response);
         if (retryAfterSeconds.HasValue)
@@ -467,20 +589,21 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             // fail fast with 503/429 instead of sleeping and blowing the total deadline with 504.
             if (retryAfterDelay + minNextAttemptWindow >= remaining)
             {
-                ThrowExhaustedException(statusCode, retryAfterSeconds, providerMessage);
+                ThrowExhaustedException(statusCode, retryAfterSeconds, providerMessage, attemptedModels);
             }
 
             return retryAfterDelay;
         }
 
-        return ComputeBackoffDelay(attempt, deadlineUtc, statusCode, providerMessage);
+        return ComputeBackoffDelay(attempt, deadlineUtc, statusCode, providerMessage, attemptedModels);
     }
 
     private TimeSpan ComputeBackoffDelay(
         int attempt,
         DateTimeOffset deadlineUtc,
         HttpStatusCode statusCode,
-        string? providerMessage = null)
+        string? providerMessage = null,
+        IReadOnlyCollection<string>? attemptedModels = null)
     {
         var baseMs = Math.Max(50, _settings.Gemini.BaseRetryDelayMs);
         var exponentialMs = baseMs * Math.Pow(2, attempt);
@@ -496,7 +619,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 throw new CopilotTimeoutException("AI expedition generation exceeded the total request deadline.");
             }
 
-            ThrowExhaustedException(statusCode, null, providerMessage);
+            ThrowExhaustedException(statusCode, null, providerMessage, attemptedModels);
         }
 
         return delay;
@@ -533,19 +656,24 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
     private static void ThrowExhaustedException(
         HttpStatusCode statusCode,
         int? retryAfterSeconds,
-        string? providerMessage = null)
+        string? providerMessage = null,
+        IReadOnlyCollection<string>? attemptedModels = null)
     {
+        var triedNote = attemptedModels is { Count: > 1 }
+            ? $" (tried {string.Join(", ", attemptedModels)})"
+            : string.Empty;
+
         if (statusCode == HttpStatusCode.TooManyRequests)
         {
             var rateMsg = string.IsNullOrWhiteSpace(providerMessage)
-                ? "AI provider capacity or rate limit reached. Please wait and try again."
-                : $"AI provider capacity or rate limit reached ({providerMessage}).";
+                ? $"AI provider capacity or rate limit reached{triedNote}. Please wait and try again."
+                : $"AI provider capacity or rate limit reached{triedNote}: {providerMessage}";
             throw new CopilotRateLimitException(rateMsg, retryAfterSeconds);
         }
 
         var unavailableMsg = string.IsNullOrWhiteSpace(providerMessage)
-            ? "AI provider is currently experiencing high demand (service unavailable). Please retry or create your trip manually."
-            : $"AI provider is currently experiencing high demand: {providerMessage}";
+            ? $"AI provider is currently experiencing high demand{triedNote} (service unavailable). Please retry or create your trip manually."
+            : $"AI provider is currently experiencing high demand{triedNote}: {providerMessage}";
         throw new CopilotUnavailableException(unavailableMsg);
     }
 
@@ -806,6 +934,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
     private void LogTelemetry(
         string operation,
+        string modelUsed,
         long latencyMs,
         int retryCount,
         bool schemaCorrectionAttempted,
@@ -818,7 +947,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             "Copilot LLM call completed: Operation={Operation}, Provider={Provider}, Model={Model}, LatencyMs={LatencyMs}, RetryCount={RetryCount}, SchemaCorrectionAttempted={SchemaCorrectionAttempted}, InputTokens={InputTokens}, OutputTokens={OutputTokens}, Outcome={Outcome}",
             operation,
             ProviderName,
-            _settings.Gemini.Model,
+            modelUsed,
             latencyMs,
             retryCount,
             schemaCorrectionAttempted,
@@ -827,10 +956,10 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             outcome);
     }
 
-    private static (string Reply, string? SuggestedAction, string? SuggestedActionKind) ParseAdvisoryReply(
+    private static (string Reply, string? SuggestedAction, string? SuggestedActionKind, AiRawProposedTripEdits? RawEdits) ParseAdvisoryReply(
         string rawText,
         bool hasCurrentDraft,
-        bool hasPersistedTrip)
+        AiPersistedTripContext? persistedTrip)
     {
         var cleaned = StripMarkdownCodeFence(rawText);
         try
@@ -838,9 +967,10 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             var envelope = JsonSerializer.Deserialize<AdvisoryReplyEnvelope>(cleaned, JsonOptions);
             if (envelope is not null && !string.IsNullOrWhiteSpace(envelope.Reply))
             {
-                if (hasPersistedTrip)
+                if (persistedTrip is not null)
                 {
-                    return (envelope.Reply.Trim(), null, null);
+                    var normalizedEdits = NormalizeRawProposedEdits(envelope.ProposedEdits, persistedTrip);
+                    return (envelope.Reply.Trim(), null, null, normalizedEdits);
                 }
 
                 var action = string.IsNullOrWhiteSpace(envelope.SuggestedAction)
@@ -849,7 +979,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 var kind = action is null
                     ? null
                     : hasCurrentDraft ? "Refine" : "Prompt";
-                return (envelope.Reply.Trim(), action, kind);
+                return (envelope.Reply.Trim(), action, kind, null);
             }
         }
         catch (JsonException)
@@ -860,17 +990,124 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         var plainReply = string.IsNullOrWhiteSpace(cleaned)
             ? "I couldn't formulate a clear recommendation for that question. Try asking with a bit more route or day context."
             : cleaned;
-        return (plainReply, null, null);
+        return (plainReply, null, null, null);
+    }
+
+    private static AiRawProposedTripEdits? NormalizeRawProposedEdits(
+        RawProposedTripEditsEnvelope? raw,
+        AiPersistedTripContext persistedTrip)
+    {
+        if (raw is null)
+        {
+            return null;
+        }
+
+        AiRawTripMetadataEdit? meta = null;
+        if (raw.MetadataUpdate is not null)
+        {
+            var name = string.IsNullOrWhiteSpace(raw.MetadataUpdate.UpdatedName)
+                ? null
+                : raw.MetadataUpdate.UpdatedName.Trim();
+            var desc = string.IsNullOrWhiteSpace(raw.MetadataUpdate.UpdatedDescription)
+                ? null
+                : raw.MetadataUpdate.UpdatedDescription.Trim();
+            DateOnly? start = DateOnly.TryParse(raw.MetadataUpdate.UpdatedStartDate, out var parsedStart)
+                ? parsedStart
+                : null;
+            DateOnly? end = DateOnly.TryParse(raw.MetadataUpdate.UpdatedEndDate, out var parsedEnd)
+                ? parsedEnd
+                : null;
+
+            if (name is not null || desc is not null || start.HasValue || end.HasValue)
+            {
+                meta = new AiRawTripMetadataEdit(name, desc, start, end);
+            }
+        }
+
+        var stops = (raw.StopsToAdd ?? [])
+            .Where(s => s is not null && !string.IsNullOrWhiteSpace(s.Name) && !string.IsNullOrWhiteSpace(s.SearchQuery))
+            .Take(5)
+            .Select((s, idx) =>
+            {
+                var arr = DateOnly.TryParse(s.ArrivalDate, out var a) ? a : persistedTrip.StartDate;
+                var dep = DateOnly.TryParse(s.DepartureDate, out var d) ? d : arr;
+                var cat = Enum.TryParse<TripStopCategory>(s.Category, ignoreCase: true, out var parsedCat) &&
+                          Enum.IsDefined(parsedCat)
+                    ? parsedCat
+                    : TripStopCategory.Checkpoint;
+                return new AiRawProposedStopAddition(
+                    DraftStopKey: string.IsNullOrWhiteSpace(s.DraftStopKey) ? $"add-stop-{idx + 1}" : s.DraftStopKey.Trim(),
+                    DayNumber: Math.Max(1, s.DayNumber),
+                    Name: s.Name!.Trim(),
+                    SearchQuery: s.SearchQuery!.Trim(),
+                    ApproximateLocation: string.IsNullOrWhiteSpace(s.ApproximateLocation) ? null : s.ApproximateLocation.Trim(),
+                    Category: cat,
+                    ArrivalDate: arr,
+                    DepartureDate: dep < arr ? arr : dep,
+                    Notes: string.IsNullOrWhiteSpace(s.Notes) ? null : s.Notes.Trim(),
+                    InsertAfterDisplayOrder: s.InsertAfterDisplayOrder);
+            })
+            .ToList();
+
+        var reordered = (raw.ReorderedStops ?? [])
+            .Where(r => r is not null && Guid.TryParse(r.StopId, out _) && r.NewDisplayOrder > 0)
+            .Select(r => new AiRawProposedStopOrderItem(
+                StopId: Guid.Parse(r.StopId!),
+                Name: string.IsNullOrWhiteSpace(r.Name) ? "Stop" : r.Name.Trim(),
+                NewDisplayOrder: r.NewDisplayOrder))
+            .OrderBy(r => r.NewDisplayOrder)
+            .ToList();
+
+        var estimates = (raw.NonFuelEstimatesToAdd ?? [])
+            .Where(e => e is not null && !string.IsNullOrWhiteSpace(e.Name) && e.EstimatedAmount >= 0m)
+            .Take(5)
+            .Select(e =>
+            {
+                var cat = Enum.TryParse<BudgetCategoryType>(e.Category, ignoreCase: true, out var parsedCat) &&
+                          Enum.IsDefined(parsedCat) &&
+                          parsedCat != BudgetCategoryType.Fuel
+                    ? parsedCat
+                    : BudgetCategoryType.Miscellaneous;
+                return new AiRawBudgetEstimate(
+                    cat,
+                    e.Name!.Trim(),
+                    Math.Round(e.EstimatedAmount, 2, MidpointRounding.AwayFromZero));
+            })
+            .ToList();
+
+        var checklist = (raw.ChecklistItemsToAdd ?? [])
+            .Where(c => c is not null && !string.IsNullOrWhiteSpace(c.CategoryName) && !string.IsNullOrWhiteSpace(c.Title))
+            .Take(10)
+            .Select(c => new AiRawProposedChecklistItem(
+                c.CategoryName!.Trim(),
+                c.Title!.Trim(),
+                c.IsRequired))
+            .ToList();
+
+        if (meta is null && stops.Count == 0 && estimates.Count == 0 && checklist.Count == 0 && reordered.Count == 0)
+        {
+            return null;
+        }
+
+        var summary = string.IsNullOrWhiteSpace(raw.Summary)
+            ? "Proposed expedition updates ready for review"
+            : raw.Summary.Trim();
+
+        return new AiRawProposedTripEdits(summary, meta, stops, estimates, checklist, reordered);
     }
 
     private static string BuildAdvisorySystemInstruction() =>
         """
         You are RidePlanner's AI Expedition Advisor helping a rider evaluate feasibility, daily pacing, riding fatigue, buffer days, seasonal conditions, gear, and lodging strategy BEFORE drafting, DURING draft review, OR WHILE editing an existing saved expedition.
         Rules:
-        1. Output valid JSON strictly matching the advisory response schema (`reply`, `suggestedAction`, `suggestedActionKind`).
+        1. Output valid JSON strictly matching the advisory response schema (`reply`, `suggestedAction`, `suggestedActionKind`, and optional `proposedEdits`).
         2. Give concise, practical, realistic road-trip and motorcycle advice (short paragraphs or bullet points inside `reply`).
         3. NEVER invent Google PlaceIds or exact street addresses, and NEVER contradict RidePlanner's authoritative trip/route/budget numbers when provided in context.
-        4. When advising on a pre-draft prompt or unapproved draft and suggesting a concrete change, put a crisp 1-sentence instruction in `suggestedAction` and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet). When advising on an already-saved expedition, set `suggestedAction` to empty and `suggestedActionKind` = `None` (mention which Cockpit tab to update inside `reply`).
+        4. When advising on a pre-draft prompt or unapproved draft, leave `proposedEdits` omitted/null, put a crisp 1-sentence instruction in `suggestedAction` when recommending a change, and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet).
+        5. When advising on an ALREADY-SAVED expedition (`Saved expedition currently being viewed/edited in RidePlanner`), set `suggestedAction` to empty and `suggestedActionKind` = `None`. If the rider asks to edit/extend/reorder/add items OR you strongly recommend specific concrete changes (dates, stops, reordering stops, non-fuel budget items, or checklist items) that they can approve with 1 click, populate `proposedEdits`:
+           - For `stopsToAdd`: ALWAYS set `insertAfterDisplayOrder` (`0` = before stop #1, `1` = right after stop #1, etc.) so stops insert at the right chronological/route spot instead of at the end!
+           - For moving/reordering existing stops: populate `reorderedStops` using the EXACT `stopId` UUIDs from `[id:...]` in the trip context (`newDisplayOrder` 1..N).
+           - NEVER include Fuel in `nonFuelEstimatesToAdd`, NEVER invent PlaceIds/coordinates or fake `stopId`s.
         """;
 
     private static string BuildDiscussionPrompt(AiPlanDiscussionRequest request)
@@ -933,10 +1170,10 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
             if (saved.Stops.Count > 0)
             {
-                sb.AppendLine("- Stops in Itinerary:");
+                sb.AppendLine("- Stops in Itinerary (with exact stopId UUIDs for reordering):");
                 foreach (var stop in saved.Stops.OrderBy(s => s.DisplayOrder))
                 {
-                    sb.AppendLine($"  {stop.DisplayOrder}. {stop.Name} [{stop.Category}] ({stop.ArrivalDate:yyyy-MM-dd} to {stop.DepartureDate:yyyy-MM-dd}) — {stop.FormattedAddress}");
+                    sb.AppendLine($"  #{stop.DisplayOrder} [id:{stop.Id}] {stop.Name} [{stop.Category}] ({stop.ArrivalDate:yyyy-MM-dd} to {stop.DepartureDate:yyyy-MM-dd}) — {stop.FormattedAddress}");
                 }
             }
             else
@@ -976,10 +1213,53 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
     private sealed record AdvisoryReplyEnvelope(
         string Reply,
         string? SuggestedAction,
-        string? SuggestedActionKind);
+        string? SuggestedActionKind,
+        RawProposedTripEditsEnvelope? ProposedEdits = null);
+
+    private sealed record RawProposedTripEditsEnvelope(
+        string? Summary,
+        RawTripMetadataEditEnvelope? MetadataUpdate,
+        List<RawProposedStopEnvelope>? StopsToAdd,
+        List<RawBudgetEstimateEnvelope>? NonFuelEstimatesToAdd,
+        List<RawChecklistItemEnvelope>? ChecklistItemsToAdd,
+        List<RawProposedStopOrderEnvelope>? ReorderedStops = null);
+
+    private sealed record RawProposedStopOrderEnvelope(
+        string? StopId,
+        string? Name,
+        int NewDisplayOrder);
+
+    private sealed record RawTripMetadataEditEnvelope(
+        string? UpdatedName,
+        string? UpdatedDescription,
+        string? UpdatedStartDate,
+        string? UpdatedEndDate);
+
+    private sealed record RawProposedStopEnvelope(
+        string? DraftStopKey,
+        int DayNumber,
+        string? Name,
+        string? SearchQuery,
+        string? ApproximateLocation,
+        string? Category,
+        string? ArrivalDate,
+        string? DepartureDate,
+        string? Notes,
+        int? InsertAfterDisplayOrder = null);
+
+    private sealed record RawBudgetEstimateEnvelope(
+        string? Category,
+        string? Name,
+        decimal EstimatedAmount);
+
+    private sealed record RawChecklistItemEnvelope(
+        string? CategoryName,
+        string? Title,
+        bool IsRequired);
 
     private sealed record GeminiHttpAttemptResult(
         string RawText,
+        string ModelUsed,
         int RetryCount,
         int? InputTokens,
         int? OutputTokens);
