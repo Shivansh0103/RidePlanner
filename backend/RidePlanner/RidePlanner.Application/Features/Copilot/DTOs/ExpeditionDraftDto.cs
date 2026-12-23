@@ -37,7 +37,8 @@ public sealed record DraftStopDto(
     string? Notes,
     PlaceResolutionStatus ResolutionStatus,
     VerifiedPlaceDto? ResolvedPlace,
-    IReadOnlyList<VerifiedPlaceDto> CandidatePlaces);
+    IReadOnlyList<VerifiedPlaceDto> CandidatePlaces,
+    int? InsertAfterDisplayOrder = null);
 
 public sealed record VerifiedPlaceDto(
     string PlaceId,

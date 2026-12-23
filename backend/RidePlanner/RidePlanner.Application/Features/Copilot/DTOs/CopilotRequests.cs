@@ -31,7 +31,8 @@ public sealed record DiscussExpeditionRequest(
 public sealed record DiscussExpeditionResponse(
     string Reply,
     string? SuggestedAction = null,
-    string? SuggestedActionKind = null);
+    string? SuggestedActionKind = null,
+    ProposedTripEditsDto? ProposedEdits = null);
 
 public sealed record CopilotStatusResponse(
     bool Enabled);

@@ -269,7 +269,7 @@ public static class CopilotDraftEnricher
         return errors;
     }
 
-    private static async Task<List<DraftStopDto>> ResolveStopsAsync(
+    internal static async Task<List<DraftStopDto>> ResolveStopsAsync(
         IReadOnlyList<AiRawStop> orderedStops,
         DateOnly tripStart,
         DateOnly tripEnd,

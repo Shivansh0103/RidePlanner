@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using RidePlanner.Api.Common;
+using RidePlanner.Application.Features.Copilot.Commands.ApplyProposedTripEdits;
 using RidePlanner.Application.Features.Copilot.Commands.ApproveExpeditionDraft;
 using RidePlanner.Application.Features.Copilot.Commands.DiscussExpeditionPlan;
 using RidePlanner.Application.Features.Copilot.Commands.GenerateExpeditionDraft;
@@ -80,6 +81,17 @@ public sealed class CopilotController : ControllerBase
             request.CurrentPrompt,
             request.TripId);
 
+        var response = await _sender.Send(command, cancellationToken);
+        return Ok(response);
+    }
+
+    [HttpPost("trips/{tripId:guid}/apply-edits")]
+    public async Task<ActionResult<ApplyProposedTripEditsResponse>> ApplyProposedEdits(
+        Guid tripId,
+        [FromBody] ApplyProposedTripEditsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new ApplyProposedTripEditsCommand(tripId, request.ProposedEdits);
         var response = await _sender.Send(command, cancellationToken);
         return Ok(response);
     }

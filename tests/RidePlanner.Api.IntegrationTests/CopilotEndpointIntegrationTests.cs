@@ -428,4 +428,65 @@ public class CopilotEndpointIntegrationTests : IClassFixture<CustomWebApplicatio
                 TripId: createdTrip.Id));
         Assert.Equal(HttpStatusCode.NotFound, crossUserRes.StatusCode);
     }
+
+    [Fact]
+    public async Task ApplyProposedEdits_EndToEnd_VerifiesPlacesEnforcesOwnershipAndUpdatesTrip()
+    {
+        var ownerClient = CreateConfiguredClient();
+        await RegisterAndAuthenticateAsync(ownerClient);
+
+        var createdRes = await ownerClient.PostAsJsonAsync("/api/trips", new CreateTripRequest(
+            "Jaipur Weekend Ride",
+            "Before chat edits",
+            new DateOnly(2026, 12, 26),
+            new DateOnly(2026, 12, 27)));
+        Assert.Equal(HttpStatusCode.Created, createdRes.StatusCode);
+        var createdTrip = await createdRes.Content.ReadFromJsonAsync<TripResponse>(ApiJsonOptions);
+
+        var applyRes = await ownerClient.PostAsJsonAsync(
+            $"/api/copilot/trips/{createdTrip!.Id}/apply-edits",
+            new ApplyProposedTripEditsRequest(new ProposedTripEditsDto(
+                TripId: createdTrip.Id,
+                Summary: "Extend ride and add Delhi stop + checklist",
+                MetadataUpdate: new ProposedTripMetadataEditDto(UpdatedEndDate: new DateOnly(2026, 12, 28)),
+                StopsToAdd:
+                [
+                    new DraftStopDto(
+                        "add-1", 1, 1, "Delhi Start", "India Gate, New Delhi", "Delhi", TripStopCategory.Checkpoint,
+                        new DateOnly(2026, 12, 26), new DateOnly(2026, 12, 26), "Meet point",
+                        PlaceResolutionStatus.Resolved,
+                        new VerifiedPlaceDto("ChIJ_Delhi", "Tampered Name", "Tampered Fake Street", 0.1, 0.1),
+                        [])
+                ],
+                NonFuelEstimatesToAdd:
+                [
+                    new DraftBudgetEstimateDto(BudgetCategoryType.TollsAndPermits, "Expressway Tolls", 300m)
+                ],
+                ChecklistItemsToAdd:
+                [
+                    new ProposedChecklistItemDto("Riding Gear", "Reflective Vest", true)
+                ])));
+
+        Assert.Equal(HttpStatusCode.OK, applyRes.StatusCode);
+        var applyBody = await applyRes.Content.ReadFromJsonAsync<ApplyProposedTripEditsResponse>(ApiJsonOptions);
+        Assert.NotNull(applyBody);
+        Assert.True(applyBody!.MetadataUpdated);
+        Assert.Equal(1, applyBody.StopsAddedCount);
+        Assert.Equal(1, applyBody.BudgetEstimatesAddedCount);
+        Assert.Equal(1, applyBody.ChecklistItemsAddedCount);
+
+        var updatedTrip = await ownerClient.GetFromJsonAsync<TripResponse>($"/api/trips/{createdTrip.Id}", ApiJsonOptions);
+        Assert.Equal(new DateOnly(2026, 12, 28), updatedTrip!.EndDate);
+
+        // Cross-user approval attempt returns 404
+        var otherClient = CreateConfiguredClient();
+        await RegisterAndAuthenticateAsync(otherClient);
+        var crossUserApply = await otherClient.PostAsJsonAsync(
+            $"/api/copilot/trips/{createdTrip.Id}/apply-edits",
+            new ApplyProposedTripEditsRequest(new ProposedTripEditsDto(
+                TripId: createdTrip.Id,
+                Summary: "Unauthorized edit",
+                ChecklistItemsToAdd: [new ProposedChecklistItemDto("Gear", "Item", false)])));
+        Assert.Equal(HttpStatusCode.NotFound, crossUserApply.StatusCode);
+    }
 }

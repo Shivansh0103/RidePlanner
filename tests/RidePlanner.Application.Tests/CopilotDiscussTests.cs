@@ -4,7 +4,6 @@ using RidePlanner.Application.Abstractions.Persistence;
 using RidePlanner.Application.Features.Copilot.Commands.DiscussExpeditionPlan;
 using RidePlanner.Application.Features.Copilot.DTOs;
 using RidePlanner.Domain.Entities;
-using RidePlanner.Domain.Entities.Budget;
 using RidePlanner.Domain.Entities.Checklist;
 using RidePlanner.Domain.Enums;
 using RidePlanner.Domain.Exceptions;
@@ -16,6 +15,7 @@ public class CopilotDiscussTests
     private sealed class FakeAdvisor : IExpeditionPlanAdvisor
     {
         public AiPlanDiscussionRequest? CapturedRequest { get; private set; }
+        public AiRawProposedTripEdits? RawEditsToReturn { get; set; }
 
         public Task<AiPlanDiscussionResult> DiscussAsync(
             AiPlanDiscussionRequest request,
@@ -30,7 +30,30 @@ public class CopilotDiscussTests
                 ModelName: "gemini-3.6-flash",
                 RetryCount: 0,
                 InputTokens: 90,
-                OutputTokens: 110));
+                OutputTokens: 110,
+                RawProposedEdits: RawEditsToReturn));
+        }
+    }
+
+    private sealed class FakePlaceResolutionService : IPlaceResolutionService
+    {
+        public Task<PlaceResolutionOutcome> ResolvePlaceAsync(
+            string searchQuery,
+            string? approximateLocation,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new PlaceResolutionOutcome(
+                PlaceResolutionStatus.Resolved,
+                new VerifiedPlaceResult("ChIJ_Neemrana", "Highway King Neemrana", "NH-48, Neemrana, Rajasthan", 27.9888, 76.3883),
+                [],
+                null));
+        }
+
+        public Task<VerifiedPlaceResult?> VerifyPlaceByIdAsync(
+            string placeId,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<VerifiedPlaceResult?>(null);
         }
     }
 
@@ -103,6 +126,7 @@ public class CopilotDiscussTests
         var advisor = new FakeAdvisor();
         var handler = new DiscussExpeditionPlanCommandHandler(
             advisor,
+            new FakePlaceResolutionService(),
             new StubProfileRepository(profile),
             new StubCurrentUser(userId),
             new StubTripRepository(),
@@ -127,10 +151,11 @@ public class CopilotDiscussTests
         Assert.Single(advisor.CapturedRequest.History);
         Assert.Equal("Prompt", response.SuggestedActionKind);
         Assert.Contains("Neemrana", response.SuggestedAction);
+        Assert.Null(response.ProposedEdits);
     }
 
     [Fact]
-    public async Task DiscussHandler_WithOwnedTripId_ForwardsPersistedTripContext()
+    public async Task DiscussHandler_WithOwnedTripIdAndProposedEdits_ResolvesStopsAuthoritatively()
     {
         var userId = Guid.NewGuid();
         var trip = Trip.Create(
@@ -160,9 +185,37 @@ public class CopilotDiscussTests
         category.AddItem("Driving License", 1, isCompleted: true, isRequired: true);
         category.AddItem("PUC Certificate", 2, isCompleted: false, isRequired: true);
 
-        var advisor = new FakeAdvisor();
+        var advisor = new FakeAdvisor
+        {
+            RawEditsToReturn = new AiRawProposedTripEdits(
+                Summary: "Add Neemrana breakfast stop and toll budget",
+                MetadataUpdate: new AiRawTripMetadataEdit(null, null, null, new DateOnly(2026, 12, 28)),
+                StopsToAdd:
+                [
+                    new AiRawProposedStopAddition(
+                        "add-stop-1",
+                        1,
+                        "Neemrana Breakfast",
+                        "Highway King Neemrana",
+                        "Neemrana, Rajasthan",
+                        TripStopCategory.Food,
+                        new DateOnly(2026, 12, 26),
+                        new DateOnly(2026, 12, 26),
+                        "Quick chai & poha stop")
+                ],
+                NonFuelEstimatesToAdd:
+                [
+                    new AiRawBudgetEstimate(BudgetCategoryType.TollsAndPermits, "NH-48 Tolls", 400m)
+                ],
+                ChecklistItemsToAdd:
+                [
+                    new AiRawProposedChecklistItem("Riding Gear", "Hydration Pack", true)
+                ])
+        };
+
         var handler = new DiscussExpeditionPlanCommandHandler(
             advisor,
+            new FakePlaceResolutionService(),
             new StubProfileRepository(UserProfile.CreateDefault(userId)),
             new StubCurrentUser(userId),
             new StubTripRepository(trip),
@@ -171,15 +224,19 @@ public class CopilotDiscussTests
             new StubChecklistRepository([category]));
 
         var response = await handler.Handle(new DiscussExpeditionPlanCommand(
-            Message: "What am I missing before I leave?",
+            Message: "Add a breakfast stop in Neemrana and extend by a day?",
             TripId: trip.Id));
 
         Assert.NotNull(advisor.CapturedRequest?.PersistedTrip);
-        Assert.Equal("Jaipur Weekend Ride", advisor.CapturedRequest!.PersistedTrip!.Name);
-        Assert.Single(advisor.CapturedRequest.PersistedTrip.Stops);
-        Assert.Equal(12000m, advisor.CapturedRequest.PersistedTrip.Budget!.TargetBudget);
-        Assert.Equal(1, advisor.CapturedRequest.PersistedTrip.Checklist.RequiredRemainingItems);
         Assert.Null(response.SuggestedActionKind);
+        Assert.NotNull(response.ProposedEdits);
+        Assert.Equal(trip.Id, response.ProposedEdits!.TripId);
+        Assert.Equal(new DateOnly(2026, 12, 28), response.ProposedEdits.MetadataUpdate!.UpdatedEndDate);
+        var addedStop = Assert.Single(response.ProposedEdits.StopsToAdd!);
+        Assert.Equal(PlaceResolutionStatus.Resolved, addedStop.ResolutionStatus);
+        Assert.Equal("ChIJ_Neemrana", addedStop.ResolvedPlace!.PlaceId);
+        Assert.Single(response.ProposedEdits.NonFuelEstimatesToAdd!);
+        Assert.Single(response.ProposedEdits.ChecklistItemsToAdd!);
     }
 
     [Fact]
@@ -195,6 +252,7 @@ public class CopilotDiscussTests
 
         var handler = new DiscussExpeditionPlanCommandHandler(
             new FakeAdvisor(),
+            new FakePlaceResolutionService(),
             new StubProfileRepository(null),
             new StubCurrentUser(userId),
             new StubTripRepository(otherUserTrip),

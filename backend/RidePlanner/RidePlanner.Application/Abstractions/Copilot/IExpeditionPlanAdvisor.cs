@@ -43,6 +43,7 @@ public sealed record AiPersistedTripContext(
     AiPersistedTripChecklistContext Checklist);
 
 public sealed record AiPersistedTripStopContext(
+    Guid Id,
     int DisplayOrder,
     string Name,
     TripStopCategory Category,
@@ -68,4 +69,41 @@ public sealed record AiPlanDiscussionResult(
     string ModelName,
     int RetryCount,
     int? InputTokens,
-    int? OutputTokens);
+    int? OutputTokens,
+    AiRawProposedTripEdits? RawProposedEdits = null);
+
+public sealed record AiRawProposedTripEdits(
+    string Summary,
+    AiRawTripMetadataEdit? MetadataUpdate,
+    IReadOnlyList<AiRawProposedStopAddition> StopsToAdd,
+    IReadOnlyList<AiRawBudgetEstimate> NonFuelEstimatesToAdd,
+    IReadOnlyList<AiRawProposedChecklistItem> ChecklistItemsToAdd,
+    IReadOnlyList<AiRawProposedStopOrderItem>? ReorderedStops = null);
+
+public sealed record AiRawProposedStopOrderItem(
+    Guid StopId,
+    string Name,
+    int NewDisplayOrder);
+
+public sealed record AiRawTripMetadataEdit(
+    string? UpdatedName,
+    string? UpdatedDescription,
+    DateOnly? UpdatedStartDate,
+    DateOnly? UpdatedEndDate);
+
+public sealed record AiRawProposedStopAddition(
+    string DraftStopKey,
+    int DayNumber,
+    string Name,
+    string SearchQuery,
+    string? ApproximateLocation,
+    TripStopCategory Category,
+    DateOnly ArrivalDate,
+    DateOnly DepartureDate,
+    string? Notes,
+    int? InsertAfterDisplayOrder = null);
+
+public sealed record AiRawProposedChecklistItem(
+    string CategoryName,
+    string Title,
+    bool IsRequired);
