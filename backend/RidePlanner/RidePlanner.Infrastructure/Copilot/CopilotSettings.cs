@@ -46,5 +46,9 @@ public sealed class GeminiSettings
 
     public int BaseRetryDelayMs { get; set; } = 500;
 
+    public int ModelCooldownSeconds { get; set; } = 60;
+
+    public int ModelCooldownFailureThreshold { get; set; } = 2;
+
     public double? Temperature { get; set; } = null;
 }

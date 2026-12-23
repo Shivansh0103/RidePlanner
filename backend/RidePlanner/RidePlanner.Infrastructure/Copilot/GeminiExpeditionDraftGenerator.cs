@@ -27,14 +27,16 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
     private readonly HttpClient _httpClient;
     private readonly CopilotSettings _settings;
     private readonly ILogger<GeminiExpeditionDraftGenerator> _logger;
+    private readonly GeminiModelCooldownTracker _cooldownTracker;
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
     private readonly Func<double> _randomNextDouble;
 
     public GeminiExpeditionDraftGenerator(
         HttpClient httpClient,
         IOptions<CopilotSettings> settings,
-        ILogger<GeminiExpeditionDraftGenerator> logger)
-        : this(httpClient, settings, logger, Task.Delay, Random.Shared.NextDouble)
+        ILogger<GeminiExpeditionDraftGenerator> logger,
+        GeminiModelCooldownTracker? cooldownTracker = null)
+        : this(httpClient, settings, logger, Task.Delay, Random.Shared.NextDouble, cooldownTracker)
     {
     }
 
@@ -43,11 +45,13 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         IOptions<CopilotSettings> settings,
         ILogger<GeminiExpeditionDraftGenerator> logger,
         Func<TimeSpan, CancellationToken, Task> delayAsync,
-        Func<double> randomNextDouble)
+        Func<double> randomNextDouble,
+        GeminiModelCooldownTracker? cooldownTracker = null)
     {
         _httpClient = httpClient;
         _settings = settings.Value;
         _logger = logger;
+        _cooldownTracker = cooldownTracker ?? new GeminiModelCooldownTracker();
         _delayAsync = delayAsync;
         _randomNextDouble = randomNextDouble;
     }
@@ -276,7 +280,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
     {
         var maxRetries = Math.Max(0, _settings.Gemini.MaxRetries);
         var endpointUri = BuildEndpointUri();
-        var candidates = BuildModelCandidates();
+        var candidates = _cooldownTracker.OrderCandidatesByHealth(BuildModelCandidates());
         var modelIndex = 0;
         var untriedFailovers = candidates.Count - 1;
         var attemptedModels = new List<string>(candidates.Count);
@@ -315,6 +319,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
                 if (response.IsSuccessStatusCode)
                 {
+                    _cooldownTracker.RecordSuccess(activeModel);
                     var responseJson = await response.Content.ReadAsStringAsync(attemptCts.Token);
                     var parsed = ParseInteractionsEnvelope(responseJson);
                     return new GeminiHttpAttemptResult(
@@ -345,6 +350,8 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                         $"AI provider rejected the request with status {(int)statusCode}.{suffix}");
                 }
 
+                RecordModelTransientFailure(activeModel, (int)statusCode);
+
                 if (attempt == maxRetries)
                 {
                     ThrowExhaustedException(statusCode, ExtractRetryAfterSeconds(response), providerMessage, attemptedModels);
@@ -363,6 +370,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             }
             catch (HttpRequestException) when (attempt < maxRetries)
             {
+                RecordModelTransientFailure(activeModel, 503);
                 var rotated = TryAdvanceModel(candidates, ref modelIndex, deadlineUtc, 503);
                 if (rotated && untriedFailovers > 0)
                 {
@@ -376,11 +384,13 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             }
             catch (HttpRequestException)
             {
+                RecordModelTransientFailure(activeModel, 503);
                 throw new CopilotUnavailableException("Unable to reach the AI provider after bounded retries.");
             }
             catch (OperationCanceledException) when (!callerToken.IsCancellationRequested && !totalToken.IsCancellationRequested && attempt < maxRetries)
             {
                 // Per-attempt timeout only; total deadline still has budget.
+                RecordModelTransientFailure(activeModel, 504);
                 var rotated = TryAdvanceModel(candidates, ref modelIndex, deadlineUtc, 504);
                 if (rotated && untriedFailovers > 0)
                 {
@@ -394,6 +404,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             }
             catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
             {
+                RecordModelTransientFailure(activeModel, 504);
                 throw new CopilotTimeoutException("AI expedition generation timed out.");
             }
             finally
@@ -480,6 +491,31 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             statusCode);
 
         return true;
+    }
+
+    private void RecordModelTransientFailure(string model, int statusCode)
+    {
+        var threshold = Math.Max(1, _settings.Gemini.ModelCooldownFailureThreshold);
+        var cooldownSeconds = Math.Max(0, _settings.Gemini.ModelCooldownSeconds);
+        if (cooldownSeconds == 0)
+        {
+            return;
+        }
+
+        var enteredCooldown = _cooldownTracker.RecordTransientFailure(
+            model,
+            threshold,
+            TimeSpan.FromSeconds(cooldownSeconds));
+
+        if (enteredCooldown)
+        {
+            _logger.LogWarning(
+                "Gemini model {Model} entered a {CooldownSeconds}s cooldown after {Threshold} consecutive transient failures (last HTTP {StatusCode}).",
+                model,
+                cooldownSeconds,
+                threshold,
+                statusCode);
+        }
     }
 
     private HttpRequestMessage BuildHttpRequest(

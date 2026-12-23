@@ -144,6 +144,7 @@ public static class DependencyInjection
         var emailSettings = configuration.GetSection(EmailSettings.SectionName).Get<EmailSettings>() ?? new EmailSettings();
 
         services.Configure<CopilotSettings>(configuration.GetSection(CopilotSettings.SectionName));
+        services.AddSingleton<GeminiModelCooldownTracker>();
         services.AddHttpClient<IExpeditionDraftGenerator, GeminiExpeditionDraftGenerator>();
         services.AddHttpClient<IExpeditionPlanAdvisor, GeminiExpeditionDraftGenerator>();
 

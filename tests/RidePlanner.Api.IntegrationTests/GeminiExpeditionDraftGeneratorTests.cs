@@ -645,4 +645,55 @@ public class GeminiExpeditionDraftGeneratorTests
         Assert.Contains("gemini-3.6-flash", ex.Message);
         Assert.Contains("gemini-2.5-flash", ex.Message);
     }
+
+    [Fact]
+    public async Task CooldownTracker_StartsNextRequestOnHealthyFallbackAfterRepeated503_AndRecoversAfterExpiry()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tracker = new GeminiModelCooldownTracker(() => now);
+
+        var handler = new QueuedHttpMessageHandler();
+        // Request 1: primary 503 -> fallback OK (failure #1)
+        handler.EnqueueResponse(HttpStatusCode.ServiceUnavailable, """{"error":{"code":503,"message":"busy"}}""");
+        handler.EnqueueResponse(HttpStatusCode.OK, WrapInInteractionsStepsResponse(ValidDraftJson(), 100, 200));
+        // Request 2: primary 503 -> fallback OK (failure #2 => triggers 60s cooldown!)
+        handler.EnqueueResponse(HttpStatusCode.ServiceUnavailable, """{"error":{"code":503,"message":"busy"}}""");
+        handler.EnqueueResponse(HttpStatusCode.OK, WrapInInteractionsStepsResponse(ValidDraftJson(), 100, 200));
+        // Request 3 (during cooldown): goes straight to fallback! (only 1 HTTP request)
+        handler.EnqueueResponse(HttpStatusCode.OK, WrapInInteractionsStepsResponse(ValidDraftJson(), 100, 200));
+        // Request 4 (after cooldown expires): probes primary again!
+        handler.EnqueueResponse(HttpStatusCode.OK, WrapInInteractionsStepsResponse(ValidDraftJson(), 100, 200));
+
+        var settings = CreateEnabledSettings();
+        settings.Gemini.Model = "gemini-3.6-flash";
+        settings.Gemini.FallbackModel = "gemini-3.5-flash-lite";
+        settings.Gemini.ModelCooldownFailureThreshold = 2;
+        settings.Gemini.ModelCooldownSeconds = 60;
+
+        var generator = new GeminiExpeditionDraftGenerator(
+            new HttpClient(handler),
+            Options.Create(settings),
+            NullLogger<GeminiExpeditionDraftGenerator>.Instance,
+            (_, _) => Task.CompletedTask,
+            () => 0.5,
+            tracker);
+
+        await generator.GenerateAsync(CreateSampleRequest());
+        Assert.False(tracker.IsInCooldown("gemini-3.6-flash"));
+
+        await generator.GenerateAsync(CreateSampleRequest());
+        Assert.True(tracker.IsInCooldown("gemini-3.6-flash"));
+
+        // Request 3: skips cooling-down 3.6-flash and starts directly on 3.5-flash-lite
+        var req3Result = await generator.GenerateAsync(CreateSampleRequest());
+        Assert.Equal("gemini-3.5-flash-lite", req3Result.ModelName);
+        using var req3Doc = JsonDocument.Parse(handler.RequestBodies[4]);
+        Assert.Equal("gemini-3.5-flash-lite", req3Doc.RootElement.GetProperty("model").GetString());
+
+        // Advance past cooldown -> probes 3.6-flash again and clears state on success
+        now = now.AddSeconds(61);
+        var req4Result = await generator.GenerateAsync(CreateSampleRequest());
+        Assert.Equal("gemini-3.6-flash", req4Result.ModelName);
+        Assert.False(tracker.IsInCooldown("gemini-3.6-flash"));
+    }
 }
