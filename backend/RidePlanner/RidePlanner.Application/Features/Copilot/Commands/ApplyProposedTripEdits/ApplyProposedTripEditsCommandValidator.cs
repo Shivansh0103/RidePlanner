@@ -115,6 +115,91 @@ public sealed class ApplyProposedTripEditsCommandValidator : AbstractValidator<A
                         .MaximumLength(CopilotContractConstraints.MaxChecklistItemTitleLength);
                 });
             });
+
+            When(x => x.ProposedEdits.StopsToUpdate is not null, () =>
+            {
+                RuleFor(x => x.ProposedEdits.StopsToUpdate!.Count).LessThanOrEqualTo(10);
+
+                RuleForEach(x => x.ProposedEdits.StopsToUpdate!).ChildRules(stop =>
+                {
+                    stop.RuleFor(s => s.StopId).NotEmpty();
+                    stop.RuleFor(s => s.UpdatedName)
+                        .MaximumLength(CopilotContractConstraints.MaxStopNameLength)
+                        .When(s => s.UpdatedName is not null);
+                    stop.RuleFor(s => s.UpdatedCategory)
+                        .IsInEnum()
+                        .When(s => s.UpdatedCategory.HasValue);
+                    stop.RuleFor(s => s.ResolutionStatus)
+                        .Equal(PlaceResolutionStatus.Resolved)
+                        .When(s => !string.IsNullOrWhiteSpace(s.NewLocationQuery))
+                        .WithMessage("Relocated stops must be resolved to a Google Place before applying.");
+                    stop.RuleFor(s => s.ResolvedPlace)
+                        .NotNull()
+                        .When(s => !string.IsNullOrWhiteSpace(s.NewLocationQuery))
+                        .WithMessage("ResolvedPlace is required when relocating an existing stop.");
+                });
+            });
+
+            When(x => x.ProposedEdits.StopsToRemove is not null, () =>
+            {
+                RuleFor(x => x.ProposedEdits.StopsToRemove!.Count).LessThanOrEqualTo(10);
+                RuleForEach(x => x.ProposedEdits.StopsToRemove!).ChildRules(stop =>
+                {
+                    stop.RuleFor(s => s.StopId).NotEmpty();
+                });
+            });
+
+            When(x => x.ProposedEdits.BudgetEstimatesToUpdate is not null, () =>
+            {
+                RuleFor(x => x.ProposedEdits.BudgetEstimatesToUpdate!.Count).LessThanOrEqualTo(10);
+                RuleForEach(x => x.ProposedEdits.BudgetEstimatesToUpdate!).ChildRules(est =>
+                {
+                    est.RuleFor(e => e.EstimateId).NotEmpty();
+                    est.RuleFor(e => e.Category)
+                        .Must(c => c != BudgetCategoryType.Fuel)
+                        .WithMessage("Fuel estimates are owned by RidePlanner's Fuel Calculator and cannot be modified via Copilot edits.");
+                    est.RuleFor(e => e.UpdatedAmount)
+                        .GreaterThanOrEqualTo(0m)
+                        .When(e => e.UpdatedAmount.HasValue);
+                });
+            });
+
+            When(x => x.ProposedEdits.BudgetEstimatesToRemove is not null, () =>
+            {
+                RuleFor(x => x.ProposedEdits.BudgetEstimatesToRemove!.Count).LessThanOrEqualTo(10);
+                RuleForEach(x => x.ProposedEdits.BudgetEstimatesToRemove!).ChildRules(est =>
+                {
+                    est.RuleFor(e => e.EstimateId).NotEmpty();
+                    est.RuleFor(e => e.Category)
+                        .Must(c => c != BudgetCategoryType.Fuel)
+                        .WithMessage("Fuel estimates are owned by RidePlanner's Fuel Calculator and cannot be removed via Copilot edits.");
+                });
+            });
+
+            When(x => x.ProposedEdits.ChecklistItemsToRemove is not null, () =>
+            {
+                RuleFor(x => x.ProposedEdits.ChecklistItemsToRemove!.Count).LessThanOrEqualTo(20);
+                RuleForEach(x => x.ProposedEdits.ChecklistItemsToRemove!).ChildRules(item =>
+                {
+                    item.RuleFor(i => i.ItemId).NotEmpty();
+                });
+            });
+
+            When(x => x.ProposedEdits.AccommodationsToAdd is not null, () =>
+            {
+                RuleFor(x => x.ProposedEdits.AccommodationsToAdd!.Count).LessThanOrEqualTo(5);
+                RuleForEach(x => x.ProposedEdits.AccommodationsToAdd!).ChildRules(acc =>
+                {
+                    acc.RuleFor(a => a.Type).IsInEnum();
+                    acc.RuleFor(a => a.EstimatedCost).GreaterThanOrEqualTo(0m);
+                    acc.RuleFor(a => a.CheckOutDate)
+                        .GreaterThan(a => a.CheckInDate)
+                        .WithMessage("Accommodation check-out date must be after check-in date.");
+                    acc.RuleFor(a => a)
+                        .Must(a => a.TripStopId.HasValue || !string.IsNullOrWhiteSpace(a.LinkedDraftStopKey))
+                        .WithMessage("Each accommodation must target an existing stop or a newly added stop.");
+                });
+            });
         });
     }
 
@@ -131,6 +216,12 @@ public sealed class ApplyProposedTripEditsCommandValidator : AbstractValidator<A
             || (edits.StopsToAdd?.Count ?? 0) > 0
             || (edits.NonFuelEstimatesToAdd?.Count ?? 0) > 0
             || (edits.ChecklistItemsToAdd?.Count ?? 0) > 0
-            || (edits.ReorderedStops?.Count ?? 0) > 0;
+            || (edits.ReorderedStops?.Count ?? 0) > 0
+            || (edits.StopsToUpdate?.Count ?? 0) > 0
+            || (edits.StopsToRemove?.Count ?? 0) > 0
+            || (edits.BudgetEstimatesToUpdate?.Count ?? 0) > 0
+            || (edits.BudgetEstimatesToRemove?.Count ?? 0) > 0
+            || (edits.ChecklistItemsToRemove?.Count ?? 0) > 0
+            || (edits.AccommodationsToAdd?.Count ?? 0) > 0;
     }
 }

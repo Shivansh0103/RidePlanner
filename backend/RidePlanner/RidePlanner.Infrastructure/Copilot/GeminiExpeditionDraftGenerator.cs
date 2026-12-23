@@ -1084,7 +1084,115 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 c.IsRequired))
             .ToList();
 
-        if (meta is null && stops.Count == 0 && estimates.Count == 0 && checklist.Count == 0 && reordered.Count == 0)
+        var stopsToUpdate = (raw.StopsToUpdate ?? [])
+            .Where(s => s is not null && Guid.TryParse(s.StopId, out _))
+            .Take(10)
+            .Select(s =>
+            {
+                TripStopCategory? cat = null;
+                if (!string.IsNullOrWhiteSpace(s.UpdatedCategory) &&
+                    Enum.TryParse<TripStopCategory>(s.UpdatedCategory, ignoreCase: true, out var parsedCat) &&
+                    Enum.IsDefined(parsedCat))
+                {
+                    cat = parsedCat;
+                }
+
+                DateOnly? arr = DateOnly.TryParse(s.UpdatedArrivalDate, out var parsedArr) ? parsedArr : null;
+                DateOnly? dep = DateOnly.TryParse(s.UpdatedDepartureDate, out var parsedDep) ? parsedDep : null;
+
+                return new AiRawProposedStopUpdate(
+                    StopId: Guid.Parse(s.StopId!),
+                    UpdatedName: string.IsNullOrWhiteSpace(s.UpdatedName) ? null : s.UpdatedName.Trim(),
+                    UpdatedCategory: cat,
+                    UpdatedArrivalDate: arr,
+                    UpdatedDepartureDate: dep,
+                    UpdatedNotes: s.UpdatedNotes is null ? null : s.UpdatedNotes.Trim(),
+                    NewLocationQuery: string.IsNullOrWhiteSpace(s.NewLocationQuery) ? null : s.NewLocationQuery.Trim(),
+                    ApproximateLocation: string.IsNullOrWhiteSpace(s.ApproximateLocation) ? null : s.ApproximateLocation.Trim());
+            })
+            .Where(s =>
+                s.UpdatedName is not null ||
+                s.UpdatedCategory.HasValue ||
+                s.UpdatedArrivalDate.HasValue ||
+                s.UpdatedDepartureDate.HasValue ||
+                s.UpdatedNotes is not null ||
+                s.NewLocationQuery is not null)
+            .ToList();
+
+        var stopsToRemove = (raw.StopsToRemove ?? [])
+            .Where(s => s is not null && Guid.TryParse(s.StopId, out _))
+            .Take(10)
+            .Select(s => new AiRawProposedStopRemoval(
+                StopId: Guid.Parse(s.StopId!),
+                Name: string.IsNullOrWhiteSpace(s.Name) ? null : s.Name.Trim(),
+                Reason: string.IsNullOrWhiteSpace(s.Reason) ? null : s.Reason.Trim()))
+            .ToList();
+
+        var budgetUpdates = (raw.BudgetEstimatesToUpdate ?? [])
+            .Where(b => b is not null && Guid.TryParse(b.EstimateId, out _))
+            .Take(10)
+            .Select(b => new AiRawProposedBudgetEstimateUpdate(
+                EstimateId: Guid.Parse(b.EstimateId!),
+                UpdatedName: string.IsNullOrWhiteSpace(b.UpdatedName) ? null : b.UpdatedName.Trim(),
+                UpdatedAmount: b.UpdatedAmount.HasValue && b.UpdatedAmount.Value >= 0m
+                    ? Math.Round(b.UpdatedAmount.Value, 2, MidpointRounding.AwayFromZero)
+                    : null))
+            .Where(b => b.UpdatedName is not null || b.UpdatedAmount.HasValue)
+            .ToList();
+
+        var budgetRemovals = (raw.BudgetEstimatesToRemove ?? [])
+            .Where(b => b is not null && Guid.TryParse(b.EstimateId, out _))
+            .Take(10)
+            .Select(b => new AiRawProposedBudgetEstimateRemoval(
+                EstimateId: Guid.Parse(b.EstimateId!),
+                Name: string.IsNullOrWhiteSpace(b.Name) ? null : b.Name.Trim()))
+            .ToList();
+
+        var checklistRemovals = (raw.ChecklistItemsToRemove ?? [])
+            .Where(c => c is not null && Guid.TryParse(c.ItemId, out _))
+            .Take(20)
+            .Select(c => new AiRawProposedChecklistItemRemoval(
+                ItemId: Guid.Parse(c.ItemId!),
+                Title: string.IsNullOrWhiteSpace(c.Title) ? null : c.Title.Trim()))
+            .ToList();
+
+        var accommodationsToAdd = (raw.AccommodationsToAdd ?? [])
+            .Where(a => a is not null &&
+                        Enum.TryParse<AccommodationType>(a.Type, ignoreCase: true, out var t) &&
+                        Enum.IsDefined(t) &&
+                        a.EstimatedCost >= 0m)
+            .Take(5)
+            .Select(a =>
+            {
+                Guid? tripStopId = Guid.TryParse(a.TripStopId, out var parsedStopId) ? parsedStopId : null;
+                var linkedKey = string.IsNullOrWhiteSpace(a.LinkedDraftStopKey) ? null : a.LinkedDraftStopKey.Trim();
+                var checkIn = DateOnly.TryParse(a.CheckInDate, out var ci) ? ci : persistedTrip.StartDate;
+                var checkOut = DateOnly.TryParse(a.CheckOutDate, out var co) && co > checkIn ? co : checkIn.AddDays(1);
+                var accType = Enum.Parse<AccommodationType>(a.Type!, ignoreCase: true);
+
+                return new AiRawProposedAccommodationAdd(
+                    TripStopId: tripStopId,
+                    LinkedDraftStopKey: linkedKey,
+                    Type: accType,
+                    CheckInDate: checkIn,
+                    CheckOutDate: checkOut,
+                    EstimatedCost: Math.Round(a.EstimatedCost, 2, MidpointRounding.AwayFromZero),
+                    BookingNotes: string.IsNullOrWhiteSpace(a.BookingNotes) ? null : a.BookingNotes.Trim());
+            })
+            .Where(a => a.TripStopId.HasValue || a.LinkedDraftStopKey is not null)
+            .ToList();
+
+        if (meta is null &&
+            stops.Count == 0 &&
+            estimates.Count == 0 &&
+            checklist.Count == 0 &&
+            reordered.Count == 0 &&
+            stopsToUpdate.Count == 0 &&
+            stopsToRemove.Count == 0 &&
+            budgetUpdates.Count == 0 &&
+            budgetRemovals.Count == 0 &&
+            checklistRemovals.Count == 0 &&
+            accommodationsToAdd.Count == 0)
         {
             return null;
         }
@@ -1093,7 +1201,19 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             ? "Proposed expedition updates ready for review"
             : raw.Summary.Trim();
 
-        return new AiRawProposedTripEdits(summary, meta, stops, estimates, checklist, reordered);
+        return new AiRawProposedTripEdits(
+            summary,
+            meta,
+            stops,
+            estimates,
+            checklist,
+            reordered,
+            stopsToUpdate.Count > 0 ? stopsToUpdate : null,
+            stopsToRemove.Count > 0 ? stopsToRemove : null,
+            budgetUpdates.Count > 0 ? budgetUpdates : null,
+            budgetRemovals.Count > 0 ? budgetRemovals : null,
+            checklistRemovals.Count > 0 ? checklistRemovals : null,
+            accommodationsToAdd.Count > 0 ? accommodationsToAdd : null);
     }
 
     private static string BuildAdvisorySystemInstruction() =>
@@ -1104,10 +1224,14 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         2. Give concise, practical, realistic road-trip and motorcycle advice (short paragraphs or bullet points inside `reply`).
         3. NEVER invent Google PlaceIds or exact street addresses, and NEVER contradict RidePlanner's authoritative trip/route/budget numbers when provided in context.
         4. When advising on a pre-draft prompt or unapproved draft, leave `proposedEdits` omitted/null, put a crisp 1-sentence instruction in `suggestedAction` when recommending a change, and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet).
-        5. When advising on an ALREADY-SAVED expedition (`Saved expedition currently being viewed/edited in RidePlanner`), set `suggestedAction` to empty and `suggestedActionKind` = `None`. If the rider asks to edit/extend/reorder/add items OR you strongly recommend specific concrete changes (dates, stops, reordering stops, non-fuel budget items, or checklist items) that they can approve with 1 click, populate `proposedEdits`:
+        5. When advising on an ALREADY-SAVED expedition (`Saved expedition currently being viewed/edited in RidePlanner`), set `suggestedAction` to empty and `suggestedActionKind` = `None`. If the rider asks to edit/extend/reorder/update/remove/add items OR you strongly recommend specific concrete changes that they can approve with 1 click, populate `proposedEdits`:
            - For `stopsToAdd`: ALWAYS set `insertAfterDisplayOrder` (`0` = before stop #1, `1` = right after stop #1, etc.) so stops insert at the right chronological/route spot instead of at the end!
            - For moving/reordering existing stops: populate `reorderedStops` using the EXACT `stopId` UUIDs from `[id:...]` in the trip context (`newDisplayOrder` 1..N).
-           - NEVER include Fuel in `nonFuelEstimatesToAdd`, NEVER invent PlaceIds/coordinates or fake `stopId`s.
+           - For modifying or deleting existing stops: use `stopsToUpdate` / `stopsToRemove` with exact `[id:...]` UUIDs. Leave `newLocationQuery` empty unless changing the physical location.
+           - For modifying or deleting existing non-fuel budget estimates: use `budgetEstimatesToUpdate` / `budgetEstimatesToRemove` with exact `[estimateId:...]` UUIDs. NEVER touch or invent Fuel estimates.
+           - For deleting existing checklist items: use `checklistItemsToRemove` with exact `[itemId:...]` UUIDs.
+           - For proposing a stay: use `accommodationsToAdd` linking to an existing stop without a stay (`tripStopId`) or a newly added stop (`linkedDraftStopKey`).
+           - NEVER invent PlaceIds, coordinates, or fake UUIDs.
         """;
 
     private static string BuildDiscussionPrompt(AiPlanDiscussionRequest request)
@@ -1170,10 +1294,13 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
             if (saved.Stops.Count > 0)
             {
-                sb.AppendLine("- Stops in Itinerary (with exact stopId UUIDs for reordering):");
+                sb.AppendLine("- Stops in Itinerary (with exact stopId UUIDs for update/remove/reorder):");
                 foreach (var stop in saved.Stops.OrderBy(s => s.DisplayOrder))
                 {
-                    sb.AppendLine($"  #{stop.DisplayOrder} [id:{stop.Id}] {stop.Name} [{stop.Category}] ({stop.ArrivalDate:yyyy-MM-dd} to {stop.DepartureDate:yyyy-MM-dd}) — {stop.FormattedAddress}");
+                    var stayTag = stop.HasAccommodation
+                        ? $" [has stay: {stop.AccommodationSummary ?? "Booked"}]"
+                        : string.Empty;
+                    sb.AppendLine($"  #{stop.DisplayOrder} [id:{stop.Id}] {stop.Name} [{stop.Category}]{stayTag} ({stop.ArrivalDate:yyyy-MM-dd} to {stop.DepartureDate:yyyy-MM-dd}) — {stop.FormattedAddress}");
                 }
             }
             else
@@ -1189,9 +1316,27 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             if (saved.Budget is not null)
             {
                 sb.AppendLine($"- Budget ({request.PreferredCurrencyCode}): Target={saved.Budget.TargetBudget:0.##}, Planned Estimates={saved.Budget.EstimatedCost:0.##}, Actual Logged Expenses={saved.Budget.ActualCost:0.##}");
+                if (saved.Budget.NonFuelEstimates is { Count: > 0 })
+                {
+                    sb.AppendLine("- Non-Fuel Budget Estimates (exact estimateId UUIDs for update/remove):");
+                    foreach (var est in saved.Budget.NonFuelEstimates.Take(25))
+                    {
+                        sb.AppendLine($"  [estimateId:{est.Id}] [{est.Category}] {est.Name}: {est.EstimatedAmount:0.##}");
+                    }
+                }
             }
 
             sb.AppendLine($"- Gear Checklist: {saved.Checklist.CompletedItems}/{saved.Checklist.TotalItems} completed ({saved.Checklist.RequiredRemainingItems} required item(s) still remaining)");
+            if (saved.Checklist.Items is { Count: > 0 })
+            {
+                sb.AppendLine("- Checklist Items (exact itemId UUIDs for remove):");
+                foreach (var item in saved.Checklist.Items.Take(40))
+                {
+                    var doneTag = item.IsCompleted ? "done" : "pending";
+                    var reqTag = item.IsRequired ? "required" : "optional";
+                    sb.AppendLine($"  [itemId:{item.Id}] {item.CategoryName}: {item.Title} ({doneTag}, {reqTag})");
+                }
+            }
         }
 
         if (request.History.Count > 0)
@@ -1222,7 +1367,50 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         List<RawProposedStopEnvelope>? StopsToAdd,
         List<RawBudgetEstimateEnvelope>? NonFuelEstimatesToAdd,
         List<RawChecklistItemEnvelope>? ChecklistItemsToAdd,
-        List<RawProposedStopOrderEnvelope>? ReorderedStops = null);
+        List<RawProposedStopOrderEnvelope>? ReorderedStops = null,
+        List<RawProposedStopUpdateEnvelope>? StopsToUpdate = null,
+        List<RawProposedStopRemovalEnvelope>? StopsToRemove = null,
+        List<RawProposedBudgetEstimateUpdateEnvelope>? BudgetEstimatesToUpdate = null,
+        List<RawProposedBudgetEstimateRemovalEnvelope>? BudgetEstimatesToRemove = null,
+        List<RawProposedChecklistItemRemovalEnvelope>? ChecklistItemsToRemove = null,
+        List<RawProposedAccommodationAddEnvelope>? AccommodationsToAdd = null);
+
+    private sealed record RawProposedStopUpdateEnvelope(
+        string? StopId,
+        string? UpdatedName,
+        string? UpdatedCategory,
+        string? UpdatedArrivalDate,
+        string? UpdatedDepartureDate,
+        string? UpdatedNotes,
+        string? NewLocationQuery,
+        string? ApproximateLocation);
+
+    private sealed record RawProposedStopRemovalEnvelope(
+        string? StopId,
+        string? Name,
+        string? Reason);
+
+    private sealed record RawProposedBudgetEstimateUpdateEnvelope(
+        string? EstimateId,
+        string? UpdatedName,
+        decimal? UpdatedAmount);
+
+    private sealed record RawProposedBudgetEstimateRemovalEnvelope(
+        string? EstimateId,
+        string? Name);
+
+    private sealed record RawProposedChecklistItemRemovalEnvelope(
+        string? ItemId,
+        string? Title);
+
+    private sealed record RawProposedAccommodationAddEnvelope(
+        string? TripStopId,
+        string? LinkedDraftStopKey,
+        string? Type,
+        string? CheckInDate,
+        string? CheckOutDate,
+        decimal EstimatedCost,
+        string? BookingNotes);
 
     private sealed record RawProposedStopOrderEnvelope(
         string? StopId,

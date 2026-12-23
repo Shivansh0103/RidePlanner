@@ -49,17 +49,34 @@ public sealed record AiPersistedTripStopContext(
     TripStopCategory Category,
     DateOnly ArrivalDate,
     DateOnly DepartureDate,
-    string FormattedAddress);
+    string FormattedAddress,
+    bool HasAccommodation = false,
+    string? AccommodationSummary = null);
+
+public sealed record AiPersistedBudgetEstimateContext(
+    Guid Id,
+    BudgetCategoryType Category,
+    string Name,
+    decimal EstimatedAmount);
 
 public sealed record AiPersistedTripBudgetContext(
     decimal TargetBudget,
     decimal EstimatedCost,
-    decimal ActualCost);
+    decimal ActualCost,
+    IReadOnlyList<AiPersistedBudgetEstimateContext>? NonFuelEstimates = null);
+
+public sealed record AiPersistedChecklistItemContext(
+    Guid Id,
+    string CategoryName,
+    string Title,
+    bool IsCompleted,
+    bool IsRequired);
 
 public sealed record AiPersistedTripChecklistContext(
     int TotalItems,
     int CompletedItems,
-    int RequiredRemainingItems);
+    int RequiredRemainingItems,
+    IReadOnlyList<AiPersistedChecklistItemContext>? Items = null);
 
 public sealed record AiPlanDiscussionResult(
     string Reply,
@@ -78,7 +95,50 @@ public sealed record AiRawProposedTripEdits(
     IReadOnlyList<AiRawProposedStopAddition> StopsToAdd,
     IReadOnlyList<AiRawBudgetEstimate> NonFuelEstimatesToAdd,
     IReadOnlyList<AiRawProposedChecklistItem> ChecklistItemsToAdd,
-    IReadOnlyList<AiRawProposedStopOrderItem>? ReorderedStops = null);
+    IReadOnlyList<AiRawProposedStopOrderItem>? ReorderedStops = null,
+    IReadOnlyList<AiRawProposedStopUpdate>? StopsToUpdate = null,
+    IReadOnlyList<AiRawProposedStopRemoval>? StopsToRemove = null,
+    IReadOnlyList<AiRawProposedBudgetEstimateUpdate>? BudgetEstimatesToUpdate = null,
+    IReadOnlyList<AiRawProposedBudgetEstimateRemoval>? BudgetEstimatesToRemove = null,
+    IReadOnlyList<AiRawProposedChecklistItemRemoval>? ChecklistItemsToRemove = null,
+    IReadOnlyList<AiRawProposedAccommodationAdd>? AccommodationsToAdd = null);
+
+public sealed record AiRawProposedStopUpdate(
+    Guid StopId,
+    string? UpdatedName,
+    TripStopCategory? UpdatedCategory,
+    DateOnly? UpdatedArrivalDate,
+    DateOnly? UpdatedDepartureDate,
+    string? UpdatedNotes,
+    string? NewLocationQuery,
+    string? ApproximateLocation);
+
+public sealed record AiRawProposedStopRemoval(
+    Guid StopId,
+    string? Name,
+    string? Reason);
+
+public sealed record AiRawProposedBudgetEstimateUpdate(
+    Guid EstimateId,
+    string? UpdatedName,
+    decimal? UpdatedAmount);
+
+public sealed record AiRawProposedBudgetEstimateRemoval(
+    Guid EstimateId,
+    string? Name);
+
+public sealed record AiRawProposedChecklistItemRemoval(
+    Guid ItemId,
+    string? Title);
+
+public sealed record AiRawProposedAccommodationAdd(
+    Guid? TripStopId,
+    string? LinkedDraftStopKey,
+    AccommodationType Type,
+    DateOnly CheckInDate,
+    DateOnly CheckOutDate,
+    decimal EstimatedCost,
+    string? BookingNotes);
 
 public sealed record AiRawProposedStopOrderItem(
     Guid StopId,

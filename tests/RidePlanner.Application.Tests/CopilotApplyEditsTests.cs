@@ -34,27 +34,41 @@ public class CopilotApplyEditsTests
     private sealed class StubStopRepo(List<TripStop> stops) : ITripStopRepository
     {
         public List<TripStop> AddedStops { get; } = [];
+        public List<TripStop> RemovedStops { get; } = [];
         public Task<IReadOnlyList<TripStop>> GetByTripIdAsync(Guid tripId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<TripStop>>(stops);
         public Task<TripStop?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<TripStop?>(null);
         public void Add(TripStop tripStop) => AddedStops.Add(tripStop);
-        public void Remove(TripStop tripStop) { }
+        public void Remove(TripStop tripStop) => RemovedStops.Add(tripStop);
         public Task ReorderAsync(Guid tripId, IReadOnlyList<Guid> orderedStopIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class StubAccommodationRepo(List<Accommodation>? existing = null) : IAccommodationRepository
+    {
+        public List<Accommodation> AddedAccommodations { get; } = [];
+        public Task<IReadOnlyList<Accommodation>> GetByTripIdAsync(Guid tripId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Accommodation>>(existing ?? []);
+        public Task<Accommodation?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<Accommodation?>(null);
+        public Task<Accommodation?> GetWithDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<Accommodation?>(null);
+        public void Add(Accommodation accommodation) => AddedAccommodations.Add(accommodation);
+        public void Remove(Accommodation accommodation) { }
     }
 
     private sealed class StubChecklistRepo(List<ChecklistCategory> existingCategories) : IChecklistRepository
     {
         public List<ChecklistCategory> AddedCategories { get; } = [];
         public List<ChecklistItem> AddedItems { get; } = [];
+        public List<ChecklistItem> RemovedItems { get; } = [];
 
         public Task<IReadOnlyList<ChecklistCategory>> GetCategoriesByTripIdAsync(Guid tripId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ChecklistCategory>>(existingCategories);
         public Task<ChecklistCategory?> GetCategoryByIdAsync(Guid categoryId, CancellationToken cancellationToken = default) => Task.FromResult<ChecklistCategory?>(null);
-        public Task<ChecklistItem?> GetItemByIdAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult<ChecklistItem?>(null);
+        public Task<ChecklistItem?> GetItemByIdAsync(Guid itemId, CancellationToken cancellationToken = default)
+            => Task.FromResult(existingCategories.SelectMany(c => c.Items).FirstOrDefault(i => i.Id == itemId));
         public void AddCategory(ChecklistCategory category) => AddedCategories.Add(category);
         public void RemoveCategory(ChecklistCategory category) { }
         public void AddItem(ChecklistItem item) => AddedItems.Add(item);
-        public void RemoveItem(ChecklistItem item) { }
+        public void RemoveItem(ChecklistItem item) => RemovedItems.Add(item);
     }
 
     private sealed class StubPlaceVerifier(bool returnsVerified = true) : IPlaceResolutionService
@@ -93,6 +107,7 @@ public class CopilotApplyEditsTests
         var handler = new ApplyProposedTripEditsCommandHandler(
             new StubTripRepository(trip),
             stopRepo,
+            new StubAccommodationRepo(),
             checklistRepo,
             new StubPlaceVerifier(returnsVerified: true),
             new StubCurrentUser(userId),
@@ -156,6 +171,7 @@ public class CopilotApplyEditsTests
         var handler = new ApplyProposedTripEditsCommandHandler(
             new StubTripRepository(trip),
             new StubStopRepo([]),
+            new StubAccommodationRepo(),
             new StubChecklistRepo([]),
             new StubPlaceVerifier(returnsVerified: false),
             new StubCurrentUser(userId),
@@ -227,6 +243,7 @@ public class CopilotApplyEditsTests
         var handler = new ApplyProposedTripEditsCommandHandler(
             new StubTripRepository(trip),
             stopRepo,
+            new StubAccommodationRepo(),
             new StubChecklistRepo([]),
             new StubPlaceVerifier(returnsVerified: true),
             new StubCurrentUser(userId),
@@ -269,5 +286,120 @@ public class CopilotApplyEditsTests
         Assert.Equal(2, reorderResult.StopsReorderedCount);
         Assert.Equal(1, jaipur.DisplayOrder);
         Assert.Equal(2, delhi.DisplayOrder);
+    }
+
+    [Fact]
+    public async Task ApplyHandler_UpdatesRemovesStopsBudgetChecklist_AddsAccommodation_AndRejectsFuelRemoval()
+    {
+        var userId = Guid.NewGuid();
+        var trip = Trip.Create(userId, "Delhi to Jaipur", null, new DateOnly(2026, 12, 26), new DateOnly(2026, 12, 28));
+        trip.InitializeBudget();
+        var foodEstimate = trip.Budget!.AddEstimate(BudgetCategoryType.Food, "Snacks", 400m);
+        var miscEstimate = trip.Budget.AddEstimate(BudgetCategoryType.Miscellaneous, "Misc Buffer", 500m);
+        var fuelEstimate = trip.Budget.AddEstimate(BudgetCategoryType.Fuel, "Fuel", 1200m);
+        // BudgetEstimate IDs are EF-generated on insert; assign distinct IDs in this in-memory test.
+        SetEntityId(foodEstimate, Guid.NewGuid());
+        SetEntityId(miscEstimate, Guid.NewGuid());
+        SetEntityId(fuelEstimate, Guid.NewGuid());
+
+        var stop1 = TripStop.Create(
+            trip.Id, "Old Stop", "ChIJ_Old", "Old Address", 28.61, 77.22,
+            TripStopCategory.Break, new DateOnly(2026, 12, 26), new DateOnly(2026, 12, 26), null, 1);
+        var stop2 = TripStop.Create(
+            trip.Id, "Jaipur Stay", "ChIJ_Jaipur", "Jaipur, Rajasthan", 26.91, 75.78,
+            TripStopCategory.Hotel, new DateOnly(2026, 12, 26), new DateOnly(2026, 12, 27), null, 2);
+
+        var category = new ChecklistCategory(trip.Id, "Documents", 1);
+        var oldItem = category.AddItem("Old Permit", 1, false, false);
+
+        var stopRepo = new StubStopRepo([stop1, stop2]);
+        var accRepo = new StubAccommodationRepo();
+        var checklistRepo = new StubChecklistRepo([category]);
+        var uow = new StubUnitOfWork();
+
+        var handler = new ApplyProposedTripEditsCommandHandler(
+            new StubTripRepository(trip),
+            stopRepo,
+            accRepo,
+            checklistRepo,
+            new StubPlaceVerifier(returnsVerified: true),
+            new StubCurrentUser(userId),
+            uow);
+
+        var result = await handler.Handle(new ApplyProposedTripEditsCommand(
+            trip.Id,
+            new ProposedTripEditsDto(
+                trip.Id,
+                "Full cleanup and stay",
+                StopsToUpdate:
+                [
+                    new ProposedStopUpdateDto(
+                        stop2.Id,
+                        "Jaipur Stay",
+                        UpdatedName: "Jaipur Heritage Hotel",
+                        UpdatedNotes: "Covered parking")
+                ],
+                StopsToRemove:
+                [
+                    new ProposedStopRemovalDto(stop1.Id, "Old Stop", "Skipped")
+                ],
+                BudgetEstimatesToUpdate:
+                [
+                    new ProposedBudgetEstimateUpdateDto(foodEstimate.Id, BudgetCategoryType.Food, "Snacks", "Meals", 950m)
+                ],
+                BudgetEstimatesToRemove:
+                [
+                    new ProposedBudgetEstimateRemovalDto(miscEstimate.Id, BudgetCategoryType.Miscellaneous, "Misc Buffer", 500m)
+                ],
+                ChecklistItemsToRemove:
+                [
+                    new ProposedChecklistItemRemovalDto(oldItem.Id, "Documents", "Old Permit")
+                ],
+                AccommodationsToAdd:
+                [
+                    new ProposedAccommodationAddDto(
+                        stop2.Id,
+                        null,
+                        "Jaipur Heritage Hotel",
+                        AccommodationType.Hotel,
+                        new DateOnly(2026, 12, 26),
+                        new DateOnly(2026, 12, 27),
+                        3200m,
+                        "Early check-in")
+                ])));
+
+        Assert.Equal(1, result.StopsRemovedCount);
+        Assert.Single(stopRepo.RemovedStops);
+        Assert.Equal(1, result.StopsUpdatedCount);
+        Assert.Equal("Jaipur Heritage Hotel", stop2.Name);
+        Assert.Equal("Covered parking", stop2.Notes);
+        Assert.Equal(1, stop2.DisplayOrder); // Renumbered after stop1 removed!
+        Assert.Equal(1, result.AccommodationsAddedCount);
+        Assert.Single(accRepo.AddedAccommodations);
+        Assert.Equal(stop2.Id, accRepo.AddedAccommodations[0].TripStopId);
+        Assert.Equal(1, result.BudgetEstimatesUpdatedCount);
+        Assert.Equal(950m, foodEstimate.EstimatedAmount);
+        Assert.Equal(1, result.BudgetEstimatesRemovedCount);
+        Assert.DoesNotContain(trip.Budget.Estimates, e => e.Id == miscEstimate.Id);
+        Assert.Equal(1, result.ChecklistItemsRemovedCount);
+        Assert.Single(checklistRepo.RemovedItems);
+
+        // Validator strictly rejects Fuel updates or removals
+        var validator = new ApplyProposedTripEditsCommandValidator();
+        var fuelRemovalValidation = validator.Validate(new ApplyProposedTripEditsCommand(
+            trip.Id,
+            new ProposedTripEditsDto(
+                trip.Id,
+                "Remove fuel",
+                BudgetEstimatesToRemove:
+                [
+                    new ProposedBudgetEstimateRemovalDto(fuelEstimate.Id, BudgetCategoryType.Fuel, "Fuel", 1200m)
+                ])));
+        Assert.False(fuelRemovalValidation.IsValid);
+    }
+
+    private static void SetEntityId(object entity, Guid id)
+    {
+        entity.GetType().GetProperty("Id")!.SetValue(entity, id);
     }
 }
