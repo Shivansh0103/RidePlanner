@@ -1,10 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { budgetKeys } from "@/features/budget/api/budgetKeys";
+import { checklistKeys } from "@/features/checklist/api/checklistKeys";
+import { readinessKeys } from "@/features/readiness/api/readinessKeys";
+import { summaryKeys } from "@/features/summary/api/summaryKeys";
 import { tripKeys } from "@/features/trips/api/tripKeys";
+import { tripStopKeys } from "@/features/tripStops/api/tripStopKeys";
 
 import * as copilotApi from "../api/copilotApi";
 import type {
+  ApplyProposedTripEditsRequest,
   ApproveExpeditionDraftRequest,
   DiscussExpeditionRequest,
   GenerateExpeditionDraftRequest,
@@ -65,5 +71,31 @@ export function useDiscussExpeditionPlan() {
       request: DiscussExpeditionRequest;
       signal?: AbortSignal;
     }) => copilotApi.discussExpeditionPlan(request, signal),
+  });
+}
+
+export function useApplyProposedTripEdits() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      tripId,
+      request,
+      signal,
+    }: {
+      tripId: string;
+      request: ApplyProposedTripEditsRequest;
+      signal?: AbortSignal;
+    }) => copilotApi.applyProposedTripEdits(tripId, request, signal),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: tripKeys.all });
+      queryClient.invalidateQueries({ queryKey: tripKeys.detail(result.tripId) });
+      queryClient.invalidateQueries({ queryKey: tripStopKeys.all(result.tripId) });
+      queryClient.invalidateQueries({ queryKey: budgetKeys.detail(result.tripId) });
+      queryClient.invalidateQueries({ queryKey: checklistKeys.detail(result.tripId) });
+      queryClient.invalidateQueries({ queryKey: readinessKeys.tripReadiness(result.tripId) });
+      queryClient.invalidateQueries({ queryKey: summaryKeys.tripSummary(result.tripId) });
+      toast.success("Approved Copilot edits applied to your expedition!");
+    },
   });
 }

@@ -55,6 +55,7 @@ export interface DraftStopDto {
   resolutionStatus: PlaceResolutionStatus;
   resolvedPlace: VerifiedPlaceDto | null;
   candidatePlaces: VerifiedPlaceDto[];
+  insertAfterDisplayOrder?: number | null;
 }
 
 export interface DraftAccommodationDto {
@@ -159,12 +160,56 @@ export interface CopilotChatTurnDto {
   content: string;
 }
 
+export interface ProposedTripMetadataEditDto {
+  updatedName?: string | null;
+  updatedDescription?: string | null;
+  updatedStartDate?: string | null;
+  updatedEndDate?: string | null;
+}
+
+export interface ProposedChecklistItemDto {
+  categoryName: string;
+  title: string;
+  isRequired: boolean;
+}
+
+export interface ProposedStopOrderItemDto {
+  stopId: string;
+  name: string;
+  newDisplayOrder: number;
+}
+
+export interface ProposedTripEditsDto {
+  tripId: string;
+  summary: string;
+  metadataUpdate?: ProposedTripMetadataEditDto | null;
+  stopsToAdd?: DraftStopDto[] | null;
+  nonFuelEstimatesToAdd?: DraftBudgetEstimateDto[] | null;
+  checklistItemsToAdd?: ProposedChecklistItemDto[] | null;
+  reorderedStops?: ProposedStopOrderItemDto[] | null;
+}
+
+export interface ApplyProposedTripEditsRequest {
+  proposedEdits: ProposedTripEditsDto;
+}
+
+export interface ApplyProposedTripEditsResponse {
+  tripId: string;
+  metadataUpdated: boolean;
+  stopsAddedCount: number;
+  budgetEstimatesAddedCount: number;
+  checklistItemsAddedCount: number;
+  stopsReorderedCount?: number;
+}
+
 export interface CopilotChatMessage {
   id: string;
   role: CopilotChatRole;
   content: string;
   suggestedAction?: string | null;
   suggestedActionKind?: "Prompt" | "Refine" | null;
+  proposedEdits?: ProposedTripEditsDto | null;
+  editsApplied?: boolean;
   createdAt: string;
 }
 
@@ -180,6 +225,7 @@ export interface DiscussExpeditionResponse {
   reply: string;
   suggestedAction?: string | null;
   suggestedActionKind?: "Prompt" | "Refine" | null;
+  proposedEdits?: ProposedTripEditsDto | null;
 }
 
 export interface CopilotSessionSnapshot {

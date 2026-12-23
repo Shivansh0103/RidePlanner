@@ -2,6 +2,8 @@ import { apiClient } from "@/api/axios";
 import type { Trip } from "@/features/trips/types/trip";
 
 import type {
+  ApplyProposedTripEditsRequest,
+  ApplyProposedTripEditsResponse,
   ApproveExpeditionDraftRequest,
   CopilotStatusResponse,
   DiscussExpeditionRequest,
@@ -13,8 +15,9 @@ import type {
 
 export const COPILOT_GENERATE_TIMEOUT_MS = 65000;
 export const COPILOT_REFINE_TIMEOUT_MS = 65000;
-export const COPILOT_DISCUSS_TIMEOUT_MS = 35000;
+export const COPILOT_DISCUSS_TIMEOUT_MS = 45000;
 export const COPILOT_APPROVE_TIMEOUT_MS = 25000;
+export const COPILOT_APPLY_EDITS_TIMEOUT_MS = 25000;
 
 export async function getCopilotStatus(): Promise<CopilotStatusResponse> {
   const response = await apiClient.get<CopilotStatusResponse>("/copilot/status");
@@ -75,6 +78,22 @@ export async function discussExpeditionPlan(
     request,
     {
       timeout: COPILOT_DISCUSS_TIMEOUT_MS,
+      signal,
+    }
+  );
+  return response.data;
+}
+
+export async function applyProposedTripEdits(
+  tripId: string,
+  request: ApplyProposedTripEditsRequest,
+  signal?: AbortSignal
+): Promise<ApplyProposedTripEditsResponse> {
+  const response = await apiClient.post<ApplyProposedTripEditsResponse>(
+    `/copilot/trips/${tripId}/apply-edits`,
+    request,
+    {
+      timeout: COPILOT_APPLY_EDITS_TIMEOUT_MS,
       signal,
     }
   );

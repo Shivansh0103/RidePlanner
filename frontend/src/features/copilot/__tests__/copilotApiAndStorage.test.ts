@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/api/axios";
 
 import {
+  applyProposedTripEdits,
   approveExpeditionDraft,
+  COPILOT_APPLY_EDITS_TIMEOUT_MS,
   COPILOT_APPROVE_TIMEOUT_MS,
   COPILOT_DISCUSS_TIMEOUT_MS,
   COPILOT_GENERATE_TIMEOUT_MS,
@@ -139,6 +141,23 @@ describe("Copilot API timeouts, Zod schemas & sessionStorage recovery", () => {
       "/copilot/discuss",
       { message: "Are 2 days enough?", history: [] },
       expect.objectContaining({ timeout: COPILOT_DISCUSS_TIMEOUT_MS })
+    );
+
+    await applyProposedTripEdits("trip-123", {
+      proposedEdits: {
+        tripId: "trip-123",
+        summary: "Add checklist",
+        checklistItemsToAdd: [
+          { categoryName: "Gear", title: "Rain liner", isRequired: true },
+        ],
+      },
+    });
+    expect(postSpy).toHaveBeenLastCalledWith(
+      "/copilot/trips/trip-123/apply-edits",
+      expect.objectContaining({
+        proposedEdits: expect.objectContaining({ tripId: "trip-123" }),
+      }),
+      expect.objectContaining({ timeout: COPILOT_APPLY_EDITS_TIMEOUT_MS })
     );
   });
 

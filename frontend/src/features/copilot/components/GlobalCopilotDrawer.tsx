@@ -13,14 +13,21 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/types";
 
-import { useDiscussExpeditionPlan } from "../hooks/useCopilotMutations";
+import {
+  useApplyProposedTripEdits,
+  useDiscussExpeditionPlan,
+} from "../hooks/useCopilotMutations";
 import { useCopilotStatus } from "../hooks/useCopilotStatus";
-import type { CopilotChatMessage } from "../types/copilot";
+import type {
+  CopilotChatMessage,
+  ProposedTripEditsDto,
+  VerifiedPlaceDto,
+} from "../types/copilot";
 import {
   loadDrawerChatHistory,
   saveDrawerChatHistory,
@@ -56,6 +63,8 @@ export function GlobalCopilotDrawer({
   const { data: statusData } = useCopilotStatus();
   const isCopilotEnabled = statusData?.enabled ?? true;
   const discussMutation = useDiscussExpeditionPlan();
+  const applyEditsMutation = useApplyProposedTripEdits();
+  const isApplyingRef = useRef(false);
 
   if (isOnCopilotPage) {
     return null;
@@ -108,6 +117,8 @@ export function GlobalCopilotDrawer({
         content: response.reply,
         suggestedAction: response.suggestedAction ?? null,
         suggestedActionKind: response.suggestedActionKind ?? null,
+        proposedEdits: response.proposedEdits ?? null,
+        editsApplied: false,
         createdAt: new Date().toISOString(),
       };
 
@@ -120,6 +131,81 @@ export function GlobalCopilotDrawer({
         [scopeKey]: extractFriendlyError(err),
       }));
     }
+  };
+
+  const handleResolveProposedStop = (
+    messageId: string,
+    stopKey: string,
+    place: VerifiedPlaceDto
+  ) => {
+    const next = messages.map((msg) => {
+      if (msg.id !== messageId || !msg.proposedEdits?.stopsToAdd) {
+        return msg;
+      }
+
+      return {
+        ...msg,
+        proposedEdits: {
+          ...msg.proposedEdits,
+          stopsToAdd: msg.proposedEdits.stopsToAdd.map((stop) =>
+            stop.draftStopKey === stopKey
+              ? {
+                  ...stop,
+                  resolutionStatus: "Resolved" as const,
+                  resolvedPlace: place,
+                }
+              : stop
+          ),
+        },
+      };
+    });
+
+    setMessagesByScope((prev) => ({ ...prev, [scopeKey]: next }));
+    saveDrawerChatHistory(scopeKey, next);
+  };
+
+  const handleApproveProposedEdits = async (
+    messageId: string,
+    edits: ProposedTripEditsDto
+  ) => {
+    if (
+      !currentTripId ||
+      applyEditsMutation.isPending ||
+      isApplyingRef.current
+    ) {
+      return;
+    }
+
+    isApplyingRef.current = true;
+    setErrorByScope((prev) => ({ ...prev, [scopeKey]: null }));
+
+    try {
+      await applyEditsMutation.mutateAsync({
+        tripId: currentTripId,
+        request: { proposedEdits: edits },
+      });
+
+      const next = messages.map((msg) =>
+        msg.id === messageId ? { ...msg, editsApplied: true } : msg
+      );
+      setMessagesByScope((prev) => ({ ...prev, [scopeKey]: next }));
+      saveDrawerChatHistory(scopeKey, next);
+    } catch (err) {
+      setErrorByScope((prev) => ({
+        ...prev,
+        [scopeKey]: extractFriendlyError(err),
+      }));
+    } finally {
+      isApplyingRef.current = false;
+    }
+  };
+
+  const handleDismissProposedEdits = (messageId: string) => {
+    const next = messages.map((msg) =>
+      msg.id === messageId ? { ...msg, proposedEdits: null } : msg
+    );
+    setMessagesByScope((prev) => ({ ...prev, [scopeKey]: next }));
+    saveDrawerChatHistory(scopeKey, next);
   };
 
   const handleApplySuggestedAction = (actionText: string) => {
@@ -279,11 +365,15 @@ export function GlobalCopilotDrawer({
             isCopilotEnabled={isCopilotEnabled}
             isSending={discussMutation.isPending}
             isBusyWithDraft={false}
+            isApplyingEdits={applyEditsMutation.isPending}
             chatError={chatError}
             onSendMessage={handleSendMessage}
             onApplySuggestedAction={(actionText) =>
               handleApplySuggestedAction(actionText)
             }
+            onApproveProposedEdits={handleApproveProposedEdits}
+            onDismissProposedEdits={handleDismissProposedEdits}
+            onResolveProposedStop={handleResolveProposedStop}
             onClearChat={handleClearChat}
           />
         </Box>
