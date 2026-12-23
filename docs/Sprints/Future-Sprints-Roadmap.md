@@ -28,8 +28,8 @@ To eliminate this friction and deliver immediate time-to-value, **AI Intelligenc
 │    Sprint 14.5 ─► Production Polish, Public Landing, Themes & OAuth Fix    [COMPLETED]   │
 │                                                                                         │
 │  PHASE 2: AI EXPEDITION COPILOT & ROUTE INTELLIGENCE                                    │
-│    Sprint 15 ──► AI Expedition Copilot & Structured Expedition Generation  [NEXT ACTIVE] │
-│    Sprint 16 ──► Route Intelligence: Weather Matrix & Elevation Profiles                │
+│    Sprint 15 ──► AI Expedition Copilot & Structured Expedition Generation  [COMPLETED]   │
+│    Sprint 16 ──► Route Intelligence: Weather Matrix & Elevation Profiles   [NEXT ACTIVE] │
 │                                                                                         │
 │  PHASE 3: FIELD NAVIGATION & OFF-GRID EXPEDITIONS                                       │
 │    Sprint 17 ──► GPX/KML Export & 1-Click Navigation Handoff                            │
@@ -131,7 +131,7 @@ Eliminate first-time user friction by translating natural-language travel intent
 
 ---
 
-### Sprint 15 — AI Expedition Copilot & Structured Expedition Generation [NEXT ACTIVE — v0.15.0]
+### Sprint 15 — AI Expedition Copilot & Structured Expedition Generation [COMPLETED — v0.15.0]
 
 #### User Story & Motivation
 A rider visits Ride Planner with an idea: *"I have 5 days in June. I want to ride my Himalayan 450 from Delhi to Ladakh via Manali, stay in budget homestays, keep daily riding under 7 hours, and budget around ₹25,000."* Instead of manually creating an expedition, searching for 8 waypoints, calculating fuel intervals, and building checklists item-by-item, the rider types this prompt. Within seconds, the AI Expedition Copilot presents a structured, editable expedition proposal.
@@ -183,7 +183,7 @@ Authoritative PostgreSQL Persistence (`Trip`, `TripStop`, `TripBudget`, `Checkli
 
 ---
 
-### Sprint 16 — Route Intelligence: Weather Matrix & Elevation Profiles [v0.16.0]
+### Sprint 16 — Route Intelligence: Weather Matrix & Elevation Profiles [NEXT ACTIVE — v0.16.0]
 
 #### Objective
 Evolve Ride Planner from a static map into a dynamic route intelligence engine that helps riders anticipate mountain passes, extreme weather, and altitude shifts.
@@ -416,4 +416,4 @@ These engineering capabilities are executed continuously alongside feature sprin
 ## Document Governance
 * **Maintainer:** Ride Planner Core Engineering Team
 * **Status:** Active Strategic Roadmap
-* **Next Active Sprint:** **Sprint 15 — AI Expedition Copilot & Structured Expedition Generation**
+* **Next Active Sprint:** **Sprint 16 — Route Intelligence: Weather Matrix & Elevation Profiles**

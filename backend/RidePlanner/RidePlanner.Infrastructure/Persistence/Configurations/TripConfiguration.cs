@@ -37,6 +37,13 @@ public class TripConfiguration : IEntityTypeConfiguration<Trip>
         builder.Property(t => t.CompletedAt)
             .IsRequired(false);
 
+        builder.Property(t => t.ApprovalIdempotencyKey)
+            .IsRequired(false);
+
+        builder.HasIndex(t => new { t.OwnerUserId, t.ApprovalIdempotencyKey })
+            .IsUnique()
+            .HasFilter("\"ApprovalIdempotencyKey\" IS NOT NULL");
+
         builder.HasOne<ApplicationUser>()
             .WithMany()
             .HasForeignKey(t => t.OwnerUserId)

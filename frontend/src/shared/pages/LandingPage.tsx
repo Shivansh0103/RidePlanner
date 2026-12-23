@@ -2,6 +2,7 @@ import "./LandingPage.css";
 
 import AltRouteIcon from "@mui/icons-material/AltRoute";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import BackpackIcon from "@mui/icons-material/Backpack";
 import CheckIcon from "@mui/icons-material/Check";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
@@ -22,6 +23,8 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "@/features/auth";
+import { COPILOT_INSPIRATION_CHIPS } from "@/features/copilot/constants/copilotPrompts";
+import { saveCopilotSession } from "@/features/copilot/utils/copilotStorage";
 import { ThemeToggle } from "@/shared/components";
 
 export default function LandingPage(): React.ReactElement {
@@ -35,6 +38,18 @@ export default function LandingPage(): React.ReactElement {
     } else {
       navigate("/register");
     }
+  };
+
+  const handlePlanWithAi = (promptText?: string) => {
+    if (promptText) {
+      saveCopilotSession({
+        prompt: promptText,
+        draft: null,
+        approvalRequestId: null,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    navigate("/copilot");
   };
 
   const handleOpenCockpit = () => {
@@ -619,6 +634,32 @@ export default function LandingPage(): React.ReactElement {
           >
             <button
               type="button"
+              onClick={() => handlePlanWithAi()}
+              className="font-mono"
+              style={{
+                padding: "14px 28px",
+                borderRadius: "12px",
+                backgroundColor: "rgba(99, 102, 241, 0.14)",
+                backdropFilter: "blur(12px)",
+                color: "var(--rp-primary)",
+                fontSize: "12px",
+                fontWeight: 800,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                border: "1px solid rgba(99, 102, 241, 0.45)",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                transition: "all 0.2s ease",
+              }}
+            >
+              <AutoAwesomeIcon sx={{ fontSize: 16, color: "var(--rp-electric-indigo)" }} />
+              <span>Plan with AI</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleStartPlanning}
               className="font-mono"
               style={{
@@ -695,6 +736,39 @@ export default function LandingPage(): React.ReactElement {
               <span>Explore Live Demo</span>
               <PlayArrowIcon sx={{ fontSize: 17, color: "var(--rp-on-surface-variant)" }} />
             </button>
+          </div>
+
+          {/* Quick-Start AI Inspiration Chips */}
+          <div
+            className="rp-entry-4"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "center",
+              gap: "8px",
+              marginBottom: "22px",
+            }}
+          >
+            {COPILOT_INSPIRATION_CHIPS.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => handlePlanWithAi(chip.prompt)}
+                className="font-mono"
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: "9999px",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  backgroundColor: "var(--rp-card-bg)",
+                  color: "var(--rp-on-surface)",
+                  border: "1px solid var(--rp-border)",
+                  cursor: "pointer",
+                }}
+              >
+                ✨ {chip.label}
+              </button>
+            ))}
           </div>
 
           {/* Social Proof Pill */}
@@ -2330,6 +2404,32 @@ export default function LandingPage(): React.ReactElement {
               gap: "14px",
             }}
           >
+            <button
+              type="button"
+              onClick={() => handlePlanWithAi()}
+              className="font-mono"
+              style={{
+                padding: "14px 28px",
+                borderRadius: "12px",
+                backgroundColor: "rgba(99, 102, 241, 0.14)",
+                backdropFilter: "blur(12px)",
+                color: "var(--rp-primary)",
+                fontSize: "12px",
+                fontWeight: 800,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                border: "1px solid rgba(99, 102, 241, 0.45)",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                transition: "all 0.2s ease",
+              }}
+            >
+              <AutoAwesomeIcon sx={{ fontSize: 16, color: "var(--rp-electric-indigo)" }} />
+              <span>Plan with AI</span>
+            </button>
+
             <button
               type="button"
               onClick={handleStartPlanning}

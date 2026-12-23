@@ -453,6 +453,9 @@ namespace RidePlanner.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ApprovalIdempotencyKey")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -491,6 +494,10 @@ namespace RidePlanner.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OwnerUserId");
+
+                    b.HasIndex("OwnerUserId", "ApprovalIdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("\"ApprovalIdempotencyKey\" IS NOT NULL");
 
                     b.ToTable("Trips", (string)null);
                 });

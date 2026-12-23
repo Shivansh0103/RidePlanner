@@ -1,4 +1,5 @@
 import AddIcon from "@mui/icons-material/Add";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import GridViewIcon from "@mui/icons-material/GridView";
 import SearchIcon from "@mui/icons-material/Search";
 import SortIcon from "@mui/icons-material/Sort";
@@ -19,7 +20,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import ConfirmDialog from "@/shared/components/ConfirmDialog";
 import { useDebounce } from "@/shared/hooks";
@@ -38,6 +39,7 @@ type FilterStatus = "ALL" | "Active" | "Planning" | "Completed";
 type SortOption = "date-desc" | "date-asc" | "name-asc" | "duration-desc";
 
 export default function TripsPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get("status");
 
@@ -200,27 +202,46 @@ export default function TripsPage() {
               </Typography>
             </Box>
 
-            <Button
-              variant="contained"
-              onClick={() => setCreateDialogOpen(true)}
-              startIcon={<AddIcon />}
-              className="glow-indigo"
-              sx={{
-                bgcolor: "#6366f1",
-                color: "#ffffff",
-                fontFamily: '"JetBrains Mono", monospace',
-                fontWeight: 800,
-                fontSize: "0.74rem",
-                letterSpacing: "0.04em",
-                textTransform: "uppercase",
-                px: 2.5,
-                py: 1,
-                whiteSpace: "nowrap",
-                "&:hover": { bgcolor: "#4f46e5" },
-              }}
-            >
-              Plan New Expedition
-            </Button>
+            <Stack direction="row" spacing={1.2}>
+              <Button
+                variant="outlined"
+                onClick={() => navigate("/copilot")}
+                startIcon={<AutoAwesomeIcon />}
+                sx={{
+                  fontFamily: '"JetBrains Mono", monospace',
+                  fontWeight: 800,
+                  fontSize: "0.74rem",
+                  letterSpacing: "0.04em",
+                  textTransform: "uppercase",
+                  px: 2,
+                  py: 1,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Plan with AI
+              </Button>
+              <Button
+                variant="contained"
+                onClick={() => setCreateDialogOpen(true)}
+                startIcon={<AddIcon />}
+                className="glow-indigo"
+                sx={{
+                  bgcolor: "#6366f1",
+                  color: "#ffffff",
+                  fontFamily: '"JetBrains Mono", monospace',
+                  fontWeight: 800,
+                  fontSize: "0.74rem",
+                  letterSpacing: "0.04em",
+                  textTransform: "uppercase",
+                  px: 2.5,
+                  py: 1,
+                  whiteSpace: "nowrap",
+                  "&:hover": { bgcolor: "#4f46e5" },
+                }}
+              >
+                Plan New Expedition
+              </Button>
+            </Stack>
           </Stack>
         </Box>
 
@@ -458,20 +479,35 @@ export default function TripsPage() {
             title="No expeditions in archive"
             description="Initialize your journey ledger by creating your first motorcycle expedition route and itinerary."
             action={
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={() => setCreateDialogOpen(true)}
-                sx={{
-                  bgcolor: "#6366f1",
-                  fontFamily: '"JetBrains Mono", monospace',
-                  fontWeight: 800,
-                  fontSize: "0.75rem",
-                  letterSpacing: "0.06em",
-                }}
-              >
-                Plan First Expedition
-              </Button>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "center" }}>
+                <Button
+                  variant="outlined"
+                  startIcon={<AutoAwesomeIcon />}
+                  onClick={() => navigate("/copilot")}
+                  sx={{
+                    fontFamily: '"JetBrains Mono", monospace',
+                    fontWeight: 800,
+                    fontSize: "0.75rem",
+                    letterSpacing: "0.06em",
+                  }}
+                >
+                  Plan with AI
+                </Button>
+                <Button
+                  variant="contained"
+                  startIcon={<AddIcon />}
+                  onClick={() => setCreateDialogOpen(true)}
+                  sx={{
+                    bgcolor: "#6366f1",
+                    fontFamily: '"JetBrains Mono", monospace',
+                    fontWeight: 800,
+                    fontSize: "0.75rem",
+                    letterSpacing: "0.06em",
+                  }}
+                >
+                  Plan First Expedition
+                </Button>
+              </Stack>
             }
           />
         ) : filteredTrips.length === 0 ? (

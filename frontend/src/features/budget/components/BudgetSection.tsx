@@ -230,6 +230,10 @@ export default function BudgetSection({
     await deleteExpenseMutation.mutateAsync(expenseId);
   };
 
+  const hasFuelEstimate = budget.categories.some(
+    (c) => c.category === "Fuel" && c.estimates.length > 0
+  );
+
   return (
     <Box sx={{ mt: 2 }}>
       {/* Summary Cards */}
@@ -240,6 +244,7 @@ export default function BudgetSection({
         remainingTargetBuffer={budget.remainingTargetBuffer}
         onEditBudget={() => setIsEditBudgetOpen(true)}
         onCalculateFuel={() => setIsFuelCalculatorOpen(true)}
+        hasFuelEstimate={hasFuelEstimate}
       />
 
       {/* View Switcher Sub-tabs */}

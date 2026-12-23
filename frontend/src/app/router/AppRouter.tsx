@@ -13,6 +13,7 @@ import { ProtectedRoute } from "./ProtectedRoute";
 // Lazy-loaded route components for optimized bundle splitting
 const LandingPage = lazy(() => import("@/shared/pages/LandingPage"));
 const HomePage = lazy(() => import("@/shared/pages/HomePage"));
+const CopilotPage = lazy(() => import("@/features/copilot/pages/CopilotPage"));
 const TripsPage = lazy(() => import("@/features/trips/pages/TripsPage"));
 const CreateTripPage = lazy(() => import("@/features/trips/pages/CreateTripPage"));
 const TripDetailsPage = lazy(() => import("@/features/trips/pages/TripDetailsPage"));
@@ -164,6 +165,14 @@ const router = createBrowserRouter([
             element: (
               <SuspenseWrapper>
                 <HomePage />
+              </SuspenseWrapper>
+            ),
+          },
+          {
+            path: "copilot",
+            element: (
+              <SuspenseWrapper>
+                <CopilotPage />
               </SuspenseWrapper>
             ),
           },

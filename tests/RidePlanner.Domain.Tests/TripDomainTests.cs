@@ -119,4 +119,46 @@ public class TripDomainTests
 
         Assert.Throws<DomainException>(() => trip.Complete());
     }
+
+    [Fact]
+    public void Trip_Creation_Defaults_ApprovalIdempotencyKey_To_Null()
+    {
+        var trip = Trip.Create(
+            TestOwnerUserId,
+            "Manual Trip",
+            "Created without AI copilot",
+            new DateOnly(2026, 6, 20),
+            new DateOnly(2026, 6, 25));
+
+        Assert.Null(trip.ApprovalIdempotencyKey);
+    }
+
+    [Fact]
+    public void Trip_Creation_Sets_ApprovalIdempotencyKey_When_Provided()
+    {
+        var idempotencyKey = Guid.NewGuid();
+        var trip = Trip.Create(
+            TestOwnerUserId,
+            "Copilot Approved Trip",
+            "Generated from draft",
+            new DateOnly(2026, 6, 20),
+            new DateOnly(2026, 6, 25),
+            idempotencyKey);
+
+        Assert.Equal(idempotencyKey, trip.ApprovalIdempotencyKey);
+    }
+
+    [Fact]
+    public void Trip_Creation_With_Empty_ApprovalIdempotencyKey_Throws_DomainException()
+    {
+        var ex = Assert.Throws<DomainException>(() => Trip.Create(
+            TestOwnerUserId,
+            "Invalid Idempotency Key Trip",
+            null,
+            new DateOnly(2026, 6, 20),
+            new DateOnly(2026, 6, 25),
+            Guid.Empty));
+
+        Assert.Contains("Approval idempotency key cannot be empty", ex.Message);
+    }
 }

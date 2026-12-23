@@ -29,4 +29,8 @@
     <ProjectReference Include="..\RidePlanner.Domain\RidePlanner.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="RidePlanner.Api.IntegrationTests" />
+  </ItemGroup>
+
 </Project>

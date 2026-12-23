@@ -1,5 +1,6 @@
 import AddIcon from "@mui/icons-material/Add";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import DescriptionIcon from "@mui/icons-material/Description";
 import ExploreIcon from "@mui/icons-material/Explore";
@@ -33,6 +34,7 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { UserMenu } from "@/features/auth";
+import { GlobalCopilotDrawer } from "@/features/copilot";
 import { useTrips } from "@/features/trips";
 import { ThemeToggle } from "@/shared/components";
 
@@ -55,9 +57,10 @@ export default function MainLayout() {
     return localStorage.getItem("last_active_trip_id");
   });
 
-  // Detect if we are inside a trip cockpit page (/trips/:id where id != 'new')
-  const tripPathMatch = location.pathname.match(/^\/trips\/([^/]+)$/);
-  const currentTripId = tripPathMatch && tripPathMatch[1] !== "new" ? tripPathMatch[1] : null;
+  // Detect if we are inside a trip cockpit or edit page (/trips/:id or /trips/:id/edit where id != 'new')
+  const tripPathMatch = location.pathname.match(/^\/trips\/([^/]+)(?:\/edit)?$/);
+  const currentTripId =
+    tripPathMatch && tripPathMatch[1] !== "new" ? tripPathMatch[1] : null;
   const currentTrip = currentTripId ? trips.find((t) => t.id === currentTripId) : null;
 
   if (currentTripId && currentTripId !== lastActiveTripId) {
@@ -76,6 +79,7 @@ export default function MainLayout() {
   // Global Navigation items
   const globalNavItems = [
     { label: "Dashboard", path: "/dashboard", icon: <DashboardIcon fontSize="small" /> },
+    { label: "AI Copilot", path: "/copilot", icon: <AutoAwesomeIcon fontSize="small" /> },
     { label: "Expeditions", path: "/trips", icon: <ExploreIcon fontSize="small" /> },
     ...(targetCockpitTripId
       ? [
@@ -625,6 +629,11 @@ export default function MainLayout() {
           <Outlet />
         </Box>
       </Box>
+
+      <GlobalCopilotDrawer
+        currentTripId={currentTripId}
+        currentTrip={currentTrip ?? null}
+      />
     </Box>
   );
 }

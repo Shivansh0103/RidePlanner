@@ -1,5 +1,6 @@
 import AddIcon from "@mui/icons-material/Add";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ExploreIcon from "@mui/icons-material/Explore";
@@ -118,26 +119,44 @@ export default function HomePage() {
           </Typography>
         </Box>
 
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<AddIcon sx={{ fontSize: 16 }} />}
-          onClick={() => navigate("/trips/new")}
-          className="glow-indigo"
-          sx={{
-            bgcolor: "#6366f1",
-            color: "#ffffff",
-            fontFamily: '"JetBrains Mono", monospace',
-            fontSize: "0.72rem",
-            fontWeight: 800,
-            letterSpacing: "0.04em",
-            py: 0.9,
-            px: 2,
-            "&:hover": { bgcolor: "#4f46e5" },
-          }}
-        >
-          Plan New Expedition
-        </Button>
+        <Stack direction="row" spacing={1.2}>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<AutoAwesomeIcon sx={{ fontSize: 16 }} />}
+            onClick={() => navigate("/copilot")}
+            sx={{
+              fontFamily: '"JetBrains Mono", monospace',
+              fontSize: "0.72rem",
+              fontWeight: 800,
+              letterSpacing: "0.04em",
+              py: 0.9,
+              px: 2,
+            }}
+          >
+            Plan with AI
+          </Button>
+          <Button
+            variant="contained"
+            size="small"
+            startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+            onClick={() => navigate("/trips/new")}
+            className="glow-indigo"
+            sx={{
+              bgcolor: "#6366f1",
+              color: "#ffffff",
+              fontFamily: '"JetBrains Mono", monospace',
+              fontSize: "0.72rem",
+              fontWeight: 800,
+              letterSpacing: "0.04em",
+              py: 0.9,
+              px: 2,
+              "&:hover": { bgcolor: "#4f46e5" },
+            }}
+          >
+            Plan New Expedition
+          </Button>
+        </Stack>
       </Stack>
 
       {/* 2. Top Compact Lifetime Stats Bar */}

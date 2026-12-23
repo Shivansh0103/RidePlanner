@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { BreadcrumbsBar } from "@/shared/components";
 
@@ -20,8 +20,18 @@ import { tripDefaults } from "../constants/tripDefaults";
 import { useCreateTrip } from "../hooks/useCreateTrip";
 import type { CreateTripRequest } from "../schemas/createTripSchema";
 
+interface CreateTripLocationState {
+  prefill?: Partial<CreateTripRequest>;
+}
+
 export default function CreateTripPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const prefill = (location.state as CreateTripLocationState | undefined)?.prefill;
+  const initialValues: CreateTripRequest = {
+    ...tripDefaults,
+    ...prefill,
+  };
   const { mutateAsync, isPending, error, isError } = useCreateTrip();
 
   const handleCreateTrip = async (data: CreateTripRequest) => {
@@ -92,7 +102,7 @@ export default function CreateTripPage() {
 
             <Card variant="outlined" sx={{ borderRadius: 2.5, bgcolor: "background.default" }}>
               <CardContent sx={{ p: { xs: 2.5, sm: 3.5 } }}>
-                <TripForm defaultValues={tripDefaults} onSubmit={handleCreateTrip} />
+                <TripForm defaultValues={initialValues} onSubmit={handleCreateTrip} />
               </CardContent>
             </Card>
 

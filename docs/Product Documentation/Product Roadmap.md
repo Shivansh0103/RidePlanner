@@ -60,9 +60,9 @@ For full execution details, see the dedicated [Future Sprints Roadmap](file:///d
   - Sprint 13 — Authentication, Multi-Tenancy & User Profiles `[COMPLETED]`
   - Sprint 14 — DevOps, Dockerization, CI/CD & Production Cloud Launch `[COMPLETED]`
   - Sprint 14.5 — Production Polish, Public Landing, Themes & OAuth Hardening `[COMPLETED]`
-- 🤖 **Phase 2: AI Expedition Copilot & Route Intelligence** `[NEXT ACTIVE]`
-  - Sprint 15 — AI Expedition Copilot & Structured Expedition Generation `[NEXT ACTIVE]`
-  - Sprint 16 — Route Intelligence: Weather Matrix & Elevation Profiles
+- 🤖 **Phase 2: AI Expedition Copilot & Route Intelligence** `[IN PROGRESS]`
+  - Sprint 15 — AI Expedition Copilot & Structured Expedition Generation `[COMPLETED]`
+  - Sprint 16 — Route Intelligence: Weather Matrix & Elevation Profiles `[NEXT ACTIVE]`
 - 🧭 **Phase 3: Field Navigation & Off-Grid Expeditions**
   - Sprint 17 — GPX/KML Export & 1-Click Navigation Handoff
   - Sprint 18 — Offline Expedition Mode ("Download for Offline Use")

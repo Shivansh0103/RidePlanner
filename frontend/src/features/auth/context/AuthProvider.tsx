@@ -8,6 +8,7 @@ import React, {
 } from "react";
 
 import { refreshManager, tokenStore } from "@/api";
+import { clearCopilotSession } from "@/features/copilot/utils/copilotStorage";
 
 import { authApi } from "../api/authApi";
 import type {
@@ -33,6 +34,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const handleSessionExpired = useCallback(() => {
     tokenStore.clear();
     queryClient.clear();
+    clearCopilotSession();
     setAuthState({
       status: "unauthenticated",
       user: null,
@@ -162,6 +164,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       tokenStore.clear();
       queryClient.clear();
       localStorage.removeItem("last_active_trip_id");
+      clearCopilotSession();
       setAuthState({
         status: "unauthenticated",
         user: null,

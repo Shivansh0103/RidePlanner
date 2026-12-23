@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -167,9 +168,62 @@ public static class RateLimitingExtensions
                         AutoReplenishment = true
                     });
             });
+
+            options.AddPolicy(RateLimitPolicies.CopilotGenerate, httpContext =>
+            {
+                var settings = GetCurrentSettings(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    ResolveUserPartitionKey(httpContext, environment),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.CopilotGenerate.PermitLimit,
+                        Window = TimeSpan.FromSeconds(settings.CopilotGenerate.WindowSeconds),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(RateLimitPolicies.CopilotRefine, httpContext =>
+            {
+                var settings = GetCurrentSettings(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    ResolveUserPartitionKey(httpContext, environment),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.CopilotRefine.PermitLimit,
+                        Window = TimeSpan.FromSeconds(settings.CopilotRefine.WindowSeconds),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+
+            options.AddPolicy(RateLimitPolicies.CopilotDiscuss, httpContext =>
+            {
+                var settings = GetCurrentSettings(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    ResolveUserPartitionKey(httpContext, environment),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.CopilotDiscuss.PermitLimit,
+                        Window = TimeSpan.FromSeconds(settings.CopilotDiscuss.WindowSeconds),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
         });
 
         return services;
+    }
+
+    private static string ResolveUserPartitionKey(HttpContext context, IHostEnvironment environment)
+    {
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            return $"user:{userId}";
+        }
+
+        return $"ip:{ResolveClientIp(context, environment)}";
     }
 
     public static string ResolveClientIp(HttpContext context, IHostEnvironment environment)

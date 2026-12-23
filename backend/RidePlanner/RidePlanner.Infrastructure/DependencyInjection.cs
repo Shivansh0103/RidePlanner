@@ -7,9 +7,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using RidePlanner.Application.Abstractions.Copilot;
 using RidePlanner.Application.Abstractions.Identity;
 using RidePlanner.Application.Abstractions.Notifications;
 using RidePlanner.Application.Abstractions.Persistence;
+using RidePlanner.Infrastructure.Copilot;
 using RidePlanner.Infrastructure.Identity;
 using RidePlanner.Infrastructure.Notifications;
 using RidePlanner.Infrastructure.Persistence;
@@ -124,6 +126,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         services.AddScoped<ITripRepository, TripRepository>();
+        services.AddScoped<ICopilotTripPersistence, CopilotTripPersistence>();
         services.AddScoped<ITripStopRepository, TripStopRepository>();
         services.AddScoped<IChecklistRepository, ChecklistRepository>();
         services.AddScoped<IAccommodationRepository, AccommodationRepository>();
@@ -139,6 +142,15 @@ public static class DependencyInjection
 
         services.Configure<EmailSettings>(configuration.GetSection(EmailSettings.SectionName));
         var emailSettings = configuration.GetSection(EmailSettings.SectionName).Get<EmailSettings>() ?? new EmailSettings();
+
+        services.Configure<CopilotSettings>(configuration.GetSection(CopilotSettings.SectionName));
+        services.AddSingleton<GeminiModelCooldownTracker>();
+        services.AddHttpClient<IExpeditionDraftGenerator, GeminiExpeditionDraftGenerator>();
+        services.AddHttpClient<IExpeditionPlanAdvisor, GeminiExpeditionDraftGenerator>();
+
+        services.Configure<GoogleMapsServerSettings>(configuration.GetSection(GoogleMapsServerSettings.SectionName));
+        services.AddHttpClient<IPlaceResolutionService, GooglePlacesResolutionService>();
+        services.AddHttpClient<IRouteDistanceService, GoogleRoutesDistanceService>();
 
         services.AddSingleton<ISmtpClientFactory, DefaultSmtpClientFactory>();
 
