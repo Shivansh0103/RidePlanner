@@ -1,6 +1,6 @@
 # Sprint 15 — AI Expedition Copilot & Structured Expedition Generation
 
-**Status:** Planned  
+**Status:** Complete  
 **Sprint:** 15  
 **Version Target:** v0.15.0  
 **Theme:** Natural-language expedition drafting, authoritative server-side Google Places & Routes resolution, deterministic RidePlanner truth, resilient Gemini Interactions API integration, and explicit-approval trip creation  
