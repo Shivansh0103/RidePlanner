@@ -239,4 +239,127 @@ describe("GlobalCopilotDrawer", () => {
       expect(screen.getByText(/APPLIED TO EXPEDITION/i)).toBeInTheDocument();
     });
   }, 10000);
+
+  it("allows partial approval by unchecking an ambiguous stop and applying only selected items", async () => {
+    vi.spyOn(copilotApi, "getCopilotStatus").mockResolvedValue({
+      enabled: true,
+    });
+    vi.spyOn(copilotApi, "discussExpeditionPlan").mockResolvedValue({
+      reply: "Here are a few suggested updates.",
+      suggestedAction: null,
+      suggestedActionKind: null,
+      proposedEdits: {
+        tripId: "trip-123",
+        summary: "Add Neemrana stop + toll budget + Rain Liner",
+        metadataUpdate: null,
+        stopsToAdd: [
+          {
+            draftStopKey: "add-stop-1",
+            sequence: 1,
+            dayNumber: 1,
+            name: "Neemrana Breakfast",
+            searchQuery: "Highway King Neemrana",
+            approximateLocation: "Neemrana",
+            category: "Food",
+            arrivalDate: "2026-12-26",
+            departureDate: "2026-12-26",
+            notes: null,
+            resolutionStatus: "Ambiguous",
+            resolvedPlace: null,
+            insertAfterDisplayOrder: 1,
+            candidatePlaces: [],
+          },
+        ],
+        nonFuelEstimatesToAdd: [
+          {
+            category: "TollsAndPermits",
+            name: "Expressway Tolls",
+            estimatedAmount: 350,
+          },
+        ],
+        checklistItemsToAdd: [
+          { categoryName: "Riding Gear", title: "Rain Liner", isRequired: true },
+        ],
+      },
+    });
+
+    const applySpy = vi
+      .spyOn(copilotApi, "applyProposedTripEdits")
+      .mockResolvedValue({
+        tripId: "trip-123",
+        metadataUpdated: false,
+        stopsAddedCount: 0,
+        budgetEstimatesAddedCount: 0,
+        checklistItemsAddedCount: 1,
+      });
+
+    renderDrawerAtRoute("/trips/trip-123", "trip-123", {
+      id: "trip-123",
+      name: "Jaipur Weekend Ride",
+      status: "Planning",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /open ai copilot assistant/i })
+    );
+
+    const input = await screen.findByLabelText(/discuss plan with copilot/i);
+    fireEvent.change(input, {
+      target: { value: "Suggest stops, budget, and checklist" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /ask ai/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/PROPOSED TRIP UPDATES/i)).toBeInTheDocument();
+    });
+
+    // Initially disabled because the ambiguous stop is checked
+    expect(
+      screen.getByRole("button", { name: /approve & apply edits/i })
+    ).toBeDisabled();
+
+    // Uncheck both the ambiguous stop and the toll budget estimate
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /include stop neemrana breakfast/i })
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /include budget estimate expressway tolls/i,
+      })
+    );
+
+    const partialApproveBtn = screen.getByRole("button", {
+      name: /apply selected \(1 of 3\)/i,
+    });
+    expect(partialApproveBtn).toBeEnabled();
+
+    fireEvent.click(partialApproveBtn);
+
+    await waitFor(() => {
+      expect(applySpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(applySpy).toHaveBeenCalledWith(
+      "trip-123",
+      {
+        proposedEdits: expect.objectContaining({
+          stopsToAdd: null,
+          nonFuelEstimatesToAdd: null,
+          checklistItemsToAdd: [
+            {
+              categoryName: "Riding Gear",
+              title: "Rain Liner",
+              isRequired: true,
+            },
+          ],
+        }),
+      },
+      undefined
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/APPLIED TO EXPEDITION/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Expressway Tolls/i)).not.toBeInTheDocument();
+  }, 10000);
 });

@@ -1,11 +1,9 @@
 import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ForumIcon from "@mui/icons-material/Forum";
 import SendIcon from "@mui/icons-material/Send";
-import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import {
   Alert,
   Box,
@@ -13,7 +11,6 @@ import {
   Chip,
   CircularProgress,
   Collapse,
-  Divider,
   IconButton,
   Paper,
   Stack,
@@ -22,9 +19,6 @@ import {
   Typography,
 } from "@mui/material";
 import { useState } from "react";
-
-import { PlaceAutocomplete } from "@/shared/maps";
-import type { PlaceLocation } from "@/shared/maps/types/place";
 
 import {
   COPILOT_MAX_CHAT_LENGTH,
@@ -36,6 +30,7 @@ import type {
   ProposedTripEditsDto,
   VerifiedPlaceDto,
 } from "../types/copilot";
+import { ProposedEditsCard } from "./ProposedEditsCard";
 
 interface CopilotAdvisoryChatProps {
   messages: CopilotChatMessage[];
@@ -103,30 +98,6 @@ export function CopilotAdvisoryChat({
   const [expanded, setExpanded] = useState(true);
   const [input, setInput] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
-
-  const handleManualPlacePick = (
-    messageId: string,
-    stopKey: string,
-    location: PlaceLocation | null
-  ) => {
-    if (
-      !location ||
-      !location.placeId ||
-      location.coordinates.latitude === null ||
-      location.coordinates.longitude === null ||
-      !onResolveProposedStop
-    ) {
-      return;
-    }
-
-    onResolveProposedStop(messageId, stopKey, {
-      placeId: location.placeId,
-      displayName: location.displayName || location.formattedAddress,
-      formattedAddress: location.formattedAddress,
-      latitude: location.coordinates.latitude,
-      longitude: location.coordinates.longitude,
-    });
-  };
 
   const starters = savedTrip
     ? SAVED_TRIP_STARTERS
@@ -413,377 +384,18 @@ export function CopilotAdvisoryChat({
                           </Box>
                         )}
 
-                      {!isUser &&
-                        msg.proposedEdits &&
-                        savedTrip && (
-                          <Box
-                            className="neo-inset"
-                            sx={{
-                              mt: 1.5,
-                              p: 1.5,
-                              borderRadius: 2,
-                              border: "1px solid",
-                              borderColor: msg.editsApplied
-                                ? "success.main"
-                                : "primary.main",
-                              bgcolor: "background.default",
-                            }}
-                          >
-                            <Stack spacing={1.25}>
-                              <Stack
-                                direction="row"
-                                spacing={1}
-                                sx={{
-                                  justifyContent: "space-between",
-                                  alignItems: "center",
-                                }}
-                              >
-                                <Typography
-                                  variant="caption"
-                                  sx={{
-                                    fontFamily: '"JetBrains Mono", monospace',
-                                    fontWeight: 800,
-                                    color: msg.editsApplied
-                                      ? "success.main"
-                                      : "primary.light",
-                                  }}
-                                >
-                                  {msg.editsApplied
-                                    ? "APPLIED TO EXPEDITION"
-                                    : "PROPOSED TRIP UPDATES"}
-                                </Typography>
-                                {msg.editsApplied && (
-                                  <CheckCircleIcon
-                                    color="success"
-                                    sx={{ fontSize: 16 }}
-                                  />
-                                )}
-                              </Stack>
-
-                              <Typography
-                                variant="caption"
-                                sx={{ color: "text.secondary" }}
-                              >
-                                {msg.proposedEdits.summary}
-                              </Typography>
-
-                              <Divider />
-
-                              {msg.proposedEdits.metadataUpdate && (
-                                <Stack spacing={0.25}>
-                                  <Typography
-                                    variant="caption"
-                                    sx={{ fontWeight: 700 }}
-                                  >
-                                    Trip Metadata:
-                                  </Typography>
-                                  {msg.proposedEdits.metadataUpdate
-                                    .updatedName && (
-                                    <Typography variant="caption">
-                                      • Name →{" "}
-                                      {
-                                        msg.proposedEdits.metadataUpdate
-                                          .updatedName
-                                      }
-                                    </Typography>
-                                  )}
-                                  {(msg.proposedEdits.metadataUpdate
-                                    .updatedStartDate ||
-                                    msg.proposedEdits.metadataUpdate
-                                      .updatedEndDate) && (
-                                    <Typography variant="caption">
-                                      • Dates →{" "}
-                                      {msg.proposedEdits.metadataUpdate
-                                        .updatedStartDate ?? "(unchanged)"}{" "}
-                                      to{" "}
-                                      {msg.proposedEdits.metadataUpdate
-                                        .updatedEndDate ?? "(unchanged)"}
-                                    </Typography>
-                                  )}
-                                  {msg.proposedEdits.metadataUpdate
-                                    .updatedDescription && (
-                                    <Typography variant="caption">
-                                      • Description updated
-                                    </Typography>
-                                  )}
-                                </Stack>
-                              )}
-
-                              {(msg.proposedEdits.stopsToAdd?.length ?? 0) >
-                                0 && (
-                                <Stack spacing={0.75}>
-                                  <Typography
-                                    variant="caption"
-                                    sx={{ fontWeight: 700 }}
-                                  >
-                                    Stops to Add (
-                                    {msg.proposedEdits.stopsToAdd!.length}):
-                                  </Typography>
-                                  {msg.proposedEdits.stopsToAdd!.map((stop) => (
-                                    <Box
-                                      key={stop.draftStopKey}
-                                      sx={{
-                                        p: 1,
-                                        borderRadius: 1.5,
-                                        border: "1px solid",
-                                        borderColor:
-                                          stop.resolutionStatus === "Resolved"
-                                            ? "success.main"
-                                            : "warning.main",
-                                      }}
-                                    >
-                                      <Stack
-                                        direction="row"
-                                        spacing={0.75}
-                                        sx={{
-                                          alignItems: "center",
-                                          justifyContent: "space-between",
-                                        }}
-                                      >
-                                        <Typography
-                                          variant="caption"
-                                          sx={{ fontWeight: 700 }}
-                                        >
-                                          Day {stop.dayNumber}: {stop.name} (
-                                          {stop.category})
-                                          {stop.insertAfterDisplayOrder !==
-                                            null &&
-                                            stop.insertAfterDisplayOrder !==
-                                              undefined && (
-                                              <Box
-                                                component="span"
-                                                sx={{
-                                                  ml: 0.75,
-                                                  color: "primary.light",
-                                                  fontWeight: 600,
-                                                }}
-                                              >
-                                                •{" "}
-                                                {stop.insertAfterDisplayOrder ===
-                                                0
-                                                  ? "Insert at start"
-                                                  : `After Stop #${stop.insertAfterDisplayOrder}`}
-                                              </Box>
-                                            )}
-                                        </Typography>
-                                        <Chip
-                                          size="small"
-                                          icon={
-                                            stop.resolutionStatus ===
-                                            "Resolved" ? (
-                                              <CheckCircleIcon />
-                                            ) : (
-                                              <WarningAmberIcon />
-                                            )
-                                          }
-                                          color={
-                                            stop.resolutionStatus === "Resolved"
-                                              ? "success"
-                                              : "warning"
-                                          }
-                                          label={stop.resolutionStatus}
-                                          sx={{ height: 20, fontSize: "0.66rem" }}
-                                        />
-                                      </Stack>
-
-                                      {stop.resolvedPlace && (
-                                        <Typography
-                                          variant="caption"
-                                          sx={{
-                                            color: "text.secondary",
-                                            display: "block",
-                                            mt: 0.25,
-                                          }}
-                                        >
-                                          {stop.resolvedPlace.formattedAddress}
-                                        </Typography>
-                                      )}
-
-                                      {!msg.editsApplied &&
-                                        stop.resolutionStatus !== "Resolved" && (
-                                          <Stack spacing={0.75} sx={{ mt: 0.75 }}>
-                                            {stop.candidatePlaces.length > 0 && (
-                                              <Stack
-                                                direction="row"
-                                                spacing={0.5}
-                                                sx={{
-                                                  flexWrap: "wrap",
-                                                  gap: 0.5,
-                                                }}
-                                              >
-                                                {stop.candidatePlaces.map(
-                                                  (candidate) => (
-                                                    <Chip
-                                                      key={candidate.placeId}
-                                                      size="small"
-                                                      clickable
-                                                      color="warning"
-                                                      variant="outlined"
-                                                      label={
-                                                        candidate.displayName
-                                                      }
-                                                      onClick={() =>
-                                                        onResolveProposedStop?.(
-                                                          msg.id,
-                                                          stop.draftStopKey,
-                                                          candidate
-                                                        )
-                                                      }
-                                                    />
-                                                  )
-                                                )}
-                                              </Stack>
-                                            )}
-                                            <PlaceAutocomplete
-                                              value={null}
-                                              label={`Verify location for ${stop.name}`}
-                                              placeholder={`Search Google Places for "${stop.searchQuery}"...`}
-                                              onPlaceSelected={(loc) =>
-                                                handleManualPlacePick(
-                                                  msg.id,
-                                                  stop.draftStopKey,
-                                                  loc
-                                                )
-                                              }
-                                            />
-                                          </Stack>
-                                        )}
-                                    </Box>
-                                  ))}
-                                </Stack>
-                              )}
-
-                              {(msg.proposedEdits.reorderedStops?.length ?? 0) >
-                                0 && (
-                                <Stack spacing={0.25}>
-                                  <Typography
-                                    variant="caption"
-                                    sx={{ fontWeight: 700 }}
-                                  >
-                                    Proposed Stop Order:
-                                  </Typography>
-                                  {msg.proposedEdits.reorderedStops!
-                                    .slice()
-                                    .sort(
-                                      (a, b) =>
-                                        a.newDisplayOrder - b.newDisplayOrder
-                                    )
-                                    .map((item) => (
-                                      <Typography
-                                        key={item.stopId}
-                                        variant="caption"
-                                      >
-                                        • #{item.newDisplayOrder} {item.name}
-                                      </Typography>
-                                    ))}
-                                </Stack>
-                              )}
-
-                              {(msg.proposedEdits.nonFuelEstimatesToAdd
-                                ?.length ?? 0) > 0 && (
-                                <Stack spacing={0.25}>
-                                  <Typography
-                                    variant="caption"
-                                    sx={{ fontWeight: 700 }}
-                                  >
-                                    Non-Fuel Budget Estimates:
-                                  </Typography>
-                                  {msg.proposedEdits.nonFuelEstimatesToAdd!.map(
-                                    (est, idx) => (
-                                      <Typography
-                                        key={`${est.category}-${idx}`}
-                                        variant="caption"
-                                      >
-                                        • [{est.category}] {est.name}:{" "}
-                                        {est.estimatedAmount}
-                                      </Typography>
-                                    )
-                                  )}
-                                </Stack>
-                              )}
-
-                              {(msg.proposedEdits.checklistItemsToAdd?.length ??
-                                0) > 0 && (
-                                <Stack spacing={0.25}>
-                                  <Typography
-                                    variant="caption"
-                                    sx={{ fontWeight: 700 }}
-                                  >
-                                    Checklist Items (
-                                    {
-                                      msg.proposedEdits.checklistItemsToAdd!
-                                        .length
-                                    }
-                                    ):
-                                  </Typography>
-                                  {msg.proposedEdits.checklistItemsToAdd!.map(
-                                    (item, idx) => (
-                                      <Typography
-                                        key={`${item.categoryName}-${idx}`}
-                                        variant="caption"
-                                      >
-                                        • {item.categoryName}: {item.title}{" "}
-                                        {item.isRequired ? "(Required)" : ""}
-                                      </Typography>
-                                    )
-                                  )}
-                                </Stack>
-                              )}
-
-                              {!msg.editsApplied && (
-                                <Stack
-                                  direction="row"
-                                  spacing={1}
-                                  sx={{ pt: 0.5 }}
-                                >
-                                  <Button
-                                    size="small"
-                                    variant="contained"
-                                    color="success"
-                                    disabled={
-                                      isApplyingEdits ||
-                                      isSending ||
-                                      (msg.proposedEdits.stopsToAdd?.some(
-                                        (s) => s.resolutionStatus !== "Resolved"
-                                      ) ??
-                                        false)
-                                    }
-                                    onClick={() =>
-                                      onApproveProposedEdits?.(
-                                        msg.id,
-                                        msg.proposedEdits!
-                                      )
-                                    }
-                                    sx={{
-                                      textTransform: "none",
-                                      fontWeight: 700,
-                                      fontSize: "0.75rem",
-                                    }}
-                                  >
-                                    {isApplyingEdits
-                                      ? "Applying..."
-                                      : "Approve & Apply Edits"}
-                                  </Button>
-                                  <Button
-                                    size="small"
-                                    variant="text"
-                                    color="inherit"
-                                    disabled={isApplyingEdits}
-                                    onClick={() =>
-                                      onDismissProposedEdits?.(msg.id)
-                                    }
-                                    sx={{
-                                      textTransform: "none",
-                                      fontSize: "0.75rem",
-                                    }}
-                                  >
-                                    Dismiss
-                                  </Button>
-                                </Stack>
-                              )}
-                            </Stack>
-                          </Box>
-                        )}
+                      {!isUser && msg.proposedEdits && savedTrip && (
+                        <ProposedEditsCard
+                          messageId={msg.id}
+                          proposedEdits={msg.proposedEdits}
+                          editsApplied={Boolean(msg.editsApplied)}
+                          isApplyingEdits={isApplyingEdits}
+                          isSending={isSending}
+                          onApprove={onApproveProposedEdits}
+                          onDismiss={onDismissProposedEdits}
+                          onResolveStop={onResolveProposedStop}
+                        />
+                      )}
                     </Box>
                   );
                 })}

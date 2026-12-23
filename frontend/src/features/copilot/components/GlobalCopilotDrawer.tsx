@@ -186,7 +186,9 @@ export function GlobalCopilotDrawer({
       });
 
       const next = messages.map((msg) =>
-        msg.id === messageId ? { ...msg, editsApplied: true } : msg
+        msg.id === messageId
+          ? { ...msg, proposedEdits: edits, editsApplied: true }
+          : msg
       );
       setMessagesByScope((prev) => ({ ...prev, [scopeKey]: next }));
       saveDrawerChatHistory(scopeKey, next);
