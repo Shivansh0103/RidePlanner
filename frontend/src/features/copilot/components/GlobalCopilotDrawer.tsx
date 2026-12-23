@@ -139,23 +139,36 @@ export function GlobalCopilotDrawer({
     place: VerifiedPlaceDto
   ) => {
     const next = messages.map((msg) => {
-      if (msg.id !== messageId || !msg.proposedEdits?.stopsToAdd) {
+      if (msg.id !== messageId || !msg.proposedEdits) {
         return msg;
       }
+
+      const updatedStopsToAdd = msg.proposedEdits.stopsToAdd?.map((stop) =>
+        stop.draftStopKey === stopKey
+          ? {
+              ...stop,
+              resolutionStatus: "Resolved" as const,
+              resolvedPlace: place,
+            }
+          : stop
+      );
+
+      const updatedStopsToUpdate = msg.proposedEdits.stopsToUpdate?.map((upd) =>
+        upd.stopId === stopKey
+          ? {
+              ...upd,
+              resolutionStatus: "Resolved" as const,
+              resolvedPlace: place,
+            }
+          : upd
+      );
 
       return {
         ...msg,
         proposedEdits: {
           ...msg.proposedEdits,
-          stopsToAdd: msg.proposedEdits.stopsToAdd.map((stop) =>
-            stop.draftStopKey === stopKey
-              ? {
-                  ...stop,
-                  resolutionStatus: "Resolved" as const,
-                  resolvedPlace: place,
-                }
-              : stop
-          ),
+          stopsToAdd: updatedStopsToAdd ?? msg.proposedEdits.stopsToAdd,
+          stopsToUpdate: updatedStopsToUpdate ?? msg.proposedEdits.stopsToUpdate,
         },
       };
     });

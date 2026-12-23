@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { accommodationKeys } from "@/features/accommodations/api/accommodationKeys";
 import { budgetKeys } from "@/features/budget/api/budgetKeys";
 import { checklistKeys } from "@/features/checklist/api/checklistKeys";
 import { readinessKeys } from "@/features/readiness/api/readinessKeys";
@@ -91,6 +92,7 @@ export function useApplyProposedTripEdits() {
       queryClient.invalidateQueries({ queryKey: tripKeys.all });
       queryClient.invalidateQueries({ queryKey: tripKeys.detail(result.tripId) });
       queryClient.invalidateQueries({ queryKey: tripStopKeys.all(result.tripId) });
+      queryClient.invalidateQueries({ queryKey: accommodationKeys.all(result.tripId) });
       queryClient.invalidateQueries({ queryKey: budgetKeys.detail(result.tripId) });
       queryClient.invalidateQueries({ queryKey: checklistKeys.detail(result.tripId) });
       queryClient.invalidateQueries({ queryKey: readinessKeys.tripReadiness(result.tripId) });

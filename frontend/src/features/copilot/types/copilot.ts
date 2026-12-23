@@ -179,6 +179,60 @@ export interface ProposedStopOrderItemDto {
   newDisplayOrder: number;
 }
 
+export interface ProposedStopUpdateDto {
+  stopId: string;
+  originalName: string;
+  updatedName?: string | null;
+  updatedCategory?: DraftStopCategory | null;
+  updatedArrivalDate?: string | null;
+  updatedDepartureDate?: string | null;
+  updatedNotes?: string | null;
+  newLocationQuery?: string | null;
+  resolutionStatus: PlaceResolutionStatus;
+  resolvedPlace?: VerifiedPlaceDto | null;
+  candidatePlaces?: VerifiedPlaceDto[] | null;
+}
+
+export interface ProposedStopRemovalDto {
+  stopId: string;
+  name: string;
+  reason?: string | null;
+  hasLinkedAccommodation: boolean;
+  linkedAccommodationSummary?: string | null;
+}
+
+export interface ProposedBudgetEstimateUpdateDto {
+  estimateId: string;
+  category: NonFuelBudgetCategory;
+  originalName: string;
+  updatedName?: string | null;
+  updatedAmount?: number | null;
+}
+
+export interface ProposedBudgetEstimateRemovalDto {
+  estimateId: string;
+  category: NonFuelBudgetCategory;
+  name: string;
+  estimatedAmount: number;
+}
+
+export interface ProposedChecklistItemRemovalDto {
+  itemId: string;
+  categoryName: string;
+  title: string;
+}
+
+export interface ProposedAccommodationAddDto {
+  tripStopId?: string | null;
+  linkedDraftStopKey?: string | null;
+  targetStopName: string;
+  type: AccommodationType;
+  checkInDate: string;
+  checkOutDate: string;
+  estimatedCost: number;
+  bookingNotes?: string | null;
+}
+
 export interface ProposedTripEditsDto {
   tripId: string;
   summary: string;
@@ -187,6 +241,12 @@ export interface ProposedTripEditsDto {
   nonFuelEstimatesToAdd?: DraftBudgetEstimateDto[] | null;
   checklistItemsToAdd?: ProposedChecklistItemDto[] | null;
   reorderedStops?: ProposedStopOrderItemDto[] | null;
+  stopsToUpdate?: ProposedStopUpdateDto[] | null;
+  stopsToRemove?: ProposedStopRemovalDto[] | null;
+  budgetEstimatesToUpdate?: ProposedBudgetEstimateUpdateDto[] | null;
+  budgetEstimatesToRemove?: ProposedBudgetEstimateRemovalDto[] | null;
+  checklistItemsToRemove?: ProposedChecklistItemRemovalDto[] | null;
+  accommodationsToAdd?: ProposedAccommodationAddDto[] | null;
 }
 
 export interface ApplyProposedTripEditsRequest {
@@ -200,6 +260,12 @@ export interface ApplyProposedTripEditsResponse {
   budgetEstimatesAddedCount: number;
   checklistItemsAddedCount: number;
   stopsReorderedCount?: number;
+  stopsUpdatedCount?: number;
+  stopsRemovedCount?: number;
+  budgetEstimatesUpdatedCount?: number;
+  budgetEstimatesRemovedCount?: number;
+  checklistItemsRemovedCount?: number;
+  accommodationsAddedCount?: number;
 }
 
 export interface CopilotChatMessage {

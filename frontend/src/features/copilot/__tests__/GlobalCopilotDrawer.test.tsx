@@ -362,4 +362,96 @@ describe("GlobalCopilotDrawer", () => {
     });
     expect(screen.queryByText(/Expressway Tolls/i)).not.toBeInTheDocument();
   }, 10000);
+
+  it("shows destructive linked-stay warning on stop removal and supports update/remove edits", async () => {
+    vi.spyOn(copilotApi, "getCopilotStatus").mockResolvedValue({
+      enabled: true,
+    });
+    vi.spyOn(copilotApi, "discussExpeditionPlan").mockResolvedValue({
+      reply: "I can remove the extra halt and rename your Jaipur stay.",
+      suggestedAction: null,
+      suggestedActionKind: null,
+      proposedEdits: {
+        tripId: "trip-123",
+        summary: "Remove old stop + update Jaipur stay",
+        stopsToRemove: [
+          {
+            stopId: "stop-old-1",
+            name: "Behror Stop",
+            reason: "Too close to Delhi",
+            hasLinkedAccommodation: true,
+            linkedAccommodationSummary: "Hotel (2026-12-26 to 2026-12-27)",
+          },
+        ],
+        stopsToUpdate: [
+          {
+            stopId: "stop-jaipur-2",
+            originalName: "Jaipur Stop",
+            updatedName: "Jaipur Heritage Hotel",
+            resolutionStatus: "Resolved",
+          },
+        ],
+      },
+    });
+
+    const applySpy = vi
+      .spyOn(copilotApi, "applyProposedTripEdits")
+      .mockResolvedValue({
+        tripId: "trip-123",
+        metadataUpdated: false,
+        stopsAddedCount: 0,
+        budgetEstimatesAddedCount: 0,
+        checklistItemsAddedCount: 0,
+        stopsUpdatedCount: 1,
+        stopsRemovedCount: 1,
+      });
+
+    renderDrawerAtRoute("/trips/trip-123", "trip-123", {
+      id: "trip-123",
+      name: "Jaipur Weekend Ride",
+      status: "Planning",
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /open ai copilot assistant/i })
+    );
+
+    const input = await screen.findByLabelText(/discuss plan with copilot/i);
+    fireEvent.change(input, {
+      target: { value: "Remove Behror stop and rename Jaipur stop" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /ask ai/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/also removes linked stay/i)).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/Jaipur Stop → Jaipur Heritage Hotel/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /approve & apply edits/i })
+    );
+
+    await waitFor(() => {
+      expect(applySpy).toHaveBeenCalledTimes(1);
+    });
+    expect(applySpy).toHaveBeenCalledWith(
+      "trip-123",
+      {
+        proposedEdits: expect.objectContaining({
+          stopsToRemove: [
+            expect.objectContaining({ stopId: "stop-old-1" }),
+          ],
+          stopsToUpdate: [
+            expect.objectContaining({
+              stopId: "stop-jaipur-2",
+              updatedName: "Jaipur Heritage Hotel",
+            }),
+          ],
+        }),
+      },
+      undefined
+    );
+  }, 10000);
 });
