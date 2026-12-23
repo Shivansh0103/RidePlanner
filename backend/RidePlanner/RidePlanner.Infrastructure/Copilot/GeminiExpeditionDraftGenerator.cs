@@ -897,34 +897,48 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         1. Output valid JSON strictly matching the response schema. Do not include markdown or commentary.
         2. NEVER invent Google PlaceIds, street addresses, or latitude/longitude coordinates. Write specific, searchable `searchQuery` strings that include place name + town/city/highway + state/country (e.g. "Highway King Neemrana, NH-48, Rajasthan, India" instead of generic "breakfast dhaba").
         3. NEVER output fuel cost estimates or route distance claims; budgetAllocations.nonFuelEstimates must only use Accommodation, Food, TollsAndPermits, or Miscellaneous.
-        4. Keep stop count between 1 and 25, sequence contiguous 1..N, and unique `draftStopKey` values (for round-trips/loops, repeat the start city as the final stop with a new key). All stop/accommodation dates must stay within metadata.startDate..metadata.endDate.
-        5. Keep trip name 3-100 chars, description <= 500 chars, stop names <= 100 chars, notes <= 500 chars.
+        4. NEVER choose dates earlier than Today's date provided in the prompt. If the rider does not specify dates, use the Suggested Start Date; if they say "this weekend" / "next weekend", calculate from Today's date.
+        5. Generate a RICH, realistic, day-by-day itinerary — NEVER just origin and destination cities! Aim for 3–5 meaningful stops per day (minimum 5–8 stops for a 2-day trip, 8–14 stops for 3–4 days, capped at 25 total):
+           - Origin departure checkpoint (`Checkpoint`, e.g. early morning rollout note).
+           - En-route highway breakfast/tea/rest halts (`Food` / `Break` / `Fuel` for longer rides).
+           - Key destination sights, forts, monuments, viewpoints, or scenic stretches (`Attraction`) spread realistically across morning, afternoon, and sunset.
+           - Overnight stay anchor (`Hotel`) paired with a matching entry in `accommodations` (with bike-parking/location notes when riding a motorcycle).
+           - For round-trips/loops or return-day itineraries, include the return city as the final stop with a unique `draftStopKey`.
+        6. When the prompt mentions a motorcycle/bike ride, add rider-practical notes (departure timing to beat traffic, fuel/hydration break spacing, safe parking, closure days like Taj Mahal closed on Fridays).
+        7. Include realistic non-fuel budget estimates (Accommodation, Food, TollsAndPermits, Miscellaneous) and a concise practical checklist grouped into relevant categories (Documents, Riding Gear, Bike & Emergency, Clothing).
+        8. Keep stop count between 1 and 25, sequence contiguous 1..N, unique `draftStopKey` values, all stop/accommodation dates within metadata.startDate..metadata.endDate, trip name 3-100 chars, description <= 500 chars, stop names <= 100 chars, notes <= 500 chars.
         """;
 
     private static string BuildGenerationPrompt(AiDraftGenerationRequest request)
     {
-        var startDateHint = request.PreferredStartDate?.ToString("yyyy-MM-dd")
-            ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14)).ToString("yyyy-MM-dd");
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var startDateHint = request.PreferredStartDate is { } preferred && preferred >= today
+            ? preferred.ToString("yyyy-MM-dd")
+            : today.AddDays(14).ToString("yyyy-MM-dd");
 
         return $"""
+            Today's date (UTC): {today:dddd, yyyy-MM-dd}
             Rider request: {request.Prompt}
 
             Rider profile context:
             - Preferred currency: {request.PreferredCurrencyCode}
             - Distance unit: {request.PreferredDistanceUnit}
             - Default vehicle: {request.DefaultVehicleName ?? "Not specified"}
-            - Suggested start date (if not specified in prompt): {startDateHint}
+            - Suggested start date (use if no dates specified; never pick dates before {today:yyyy-MM-dd}): {startDateHint}
             - Target budget hint (in {request.PreferredCurrencyCode}): {(request.TargetBudget.HasValue ? request.TargetBudget.Value.ToString("0.##") : "Not specified")}
             """;
     }
 
     private static string BuildRefinementPrompt(AiDraftRefinementRequest request)
     {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var draftJson = JsonSerializer.Serialize(request.CurrentDraft, JsonOptions);
         return $"""
+            Today's date (UTC): {today:dddd, yyyy-MM-dd}
             Refine the following JSON expedition draft according to the rider's instruction.
             Preserve unchanged draftStopKey values and itinerary dates unless the instruction requires changing them.
-            Remember: never output PlaceIds, coordinates, or Fuel estimates.
+            When the rider asks to add sights, stops, or make a day richer, include 3–5 specific, well-paced stops rather than just 1 generic place.
+            Remember: never output PlaceIds, coordinates, Fuel estimates, or unintended past dates.
 
             Rider instruction: {request.Instruction}
             Preferred currency: {request.PreferredCurrencyCode}
@@ -1262,6 +1276,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         4. When advising on a pre-draft prompt or unapproved draft, leave `proposedEdits` omitted/null, put a crisp 1-sentence instruction in `suggestedAction` when recommending a change, and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet).
         5. When advising on an ALREADY-SAVED expedition (`Saved expedition currently being viewed/edited in RidePlanner`), set `suggestedAction` to empty and `suggestedActionKind` = `None`. If the rider asks to edit/extend/reorder/update/remove/add items OR you strongly recommend specific concrete changes that they can approve with 1 click, populate `proposedEdits`:
            - For `stopsToAdd`: write specific `searchQuery` strings (place name + city/highway + state/country), do NOT duplicate stops already in the itinerary, and ALWAYS set `insertAfterDisplayOrder` (`0` = before stop #1, `1` = right after stop #1, `N` = after stop #N) so stops insert at the right chronological/route spot instead of at the end!
+           - When the rider asks to add places to visit / attractions / flesh out a trip, propose a well-rounded batch of **3–5 concrete stops** (major sights, viewpoints, food/rest halts) in one response rather than just 1 landmark.
            - For moving/reordering existing stops: populate `reorderedStops` using the EXACT `stopId` UUIDs from `[id:...]` in the trip context (`newDisplayOrder` 1..N).
            - For modifying or deleting existing stops: use `stopsToUpdate` / `stopsToRemove` with exact `[id:...]` UUIDs. Leave `newLocationQuery` empty unless changing the physical location.
            - For modifying or deleting existing non-fuel budget estimates: use `budgetEstimatesToUpdate` / `budgetEstimatesToRemove` with exact `[estimateId:...]` UUIDs. NEVER touch or invent Fuel estimates.
@@ -1272,7 +1287,9 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
 
     private static string BuildDiscussionPrompt(AiPlanDiscussionRequest request)
     {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var sb = new StringBuilder();
+        sb.AppendLine($"Today's date (UTC): {today:dddd, yyyy-MM-dd}");
         sb.AppendLine("Rider context:");
         sb.AppendLine($"- Preferred currency: {request.PreferredCurrencyCode}");
         sb.AppendLine($"- Distance unit: {request.PreferredDistanceUnit}");

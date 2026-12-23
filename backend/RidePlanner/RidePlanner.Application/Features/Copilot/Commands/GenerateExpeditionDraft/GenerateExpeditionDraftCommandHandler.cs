@@ -65,6 +65,8 @@ public sealed class GenerateExpeditionDraftCommandHandler
             previousStopsByKey: null,
             placeResolutionService: _placeResolutionService,
             routeDistanceService: _routeDistanceService,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            shiftPastStartDate: true,
+            defaultStartDate: request.PreferredStartDate);
     }
 }
