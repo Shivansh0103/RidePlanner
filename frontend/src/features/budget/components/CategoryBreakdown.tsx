@@ -6,6 +6,7 @@ import HotelIcon from "@mui/icons-material/Hotel";
 import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
 import PaymentsIcon from "@mui/icons-material/Payments";
 import PriceCheckIcon from "@mui/icons-material/PriceCheck";
+import SyncIcon from "@mui/icons-material/Sync";
 import {
   Box,
   Button,
@@ -457,6 +458,7 @@ export default function CategoryBreakdown({
                     <Button
                       size="small"
                       variant="contained"
+                      startIcon={<SyncIcon sx={{ fontSize: 15 }} />}
                       onClick={onCalculateFuel}
                       sx={{
                         bgcolor: (theme) => (theme.palette.mode === "dark" ? "#38bdf8" : "#0284c7"),
@@ -471,7 +473,9 @@ export default function CategoryBreakdown({
                         "&:hover": { bgcolor: (theme) => (theme.palette.mode === "dark" ? "#0284c7" : "#0369a1") },
                       }}
                     >
-                      ⚙️ Custom Mileage / Rate
+                      {selectedCategory.estimates.length > 0
+                        ? "Refresh Fuel (Resync)"
+                        : "Calculate Fuel"}
                     </Button>
                   )}
                 </Box>

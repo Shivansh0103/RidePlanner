@@ -3,6 +3,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
 import PaymentsIcon from "@mui/icons-material/Payments";
 import PriceCheckIcon from "@mui/icons-material/PriceCheck";
+import SyncIcon from "@mui/icons-material/Sync";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import {
   Box,
@@ -10,6 +11,7 @@ import {
   Grid,
   Paper,
   Stack,
+  Tooltip,
   Typography,
 } from "@mui/material";
 
@@ -22,6 +24,7 @@ interface BudgetSummaryCardsProps {
   remainingTargetBuffer: number;
   onEditBudget: () => void;
   onCalculateFuel: () => void;
+  hasFuelEstimate?: boolean;
 }
 
 export default function BudgetSummaryCards({
@@ -31,6 +34,7 @@ export default function BudgetSummaryCards({
   remainingTargetBuffer,
   onEditBudget,
   onCalculateFuel,
+  hasFuelEstimate = false,
 }: BudgetSummaryCardsProps) {
   const isOverTarget = remainingTargetBuffer < 0;
   const unallocatedBudget = targetBudget - estimatedCost;
@@ -71,33 +75,47 @@ export default function BudgetSummaryCards({
         </Box>
 
         <Stack direction="row" spacing={1.2}>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<LocalGasStationIcon sx={{ fontSize: 15 }} />}
-            onClick={onCalculateFuel}
-            sx={{
-              bgcolor: (theme) =>
-                theme.palette.mode === "dark" ? "rgba(56, 189, 248, 0.05)" : "rgba(2, 132, 199, 0.05)",
-              borderColor: (theme) =>
-                theme.palette.mode === "dark" ? "rgba(56, 189, 248, 0.3)" : "rgba(2, 132, 199, 0.3)",
-              color: (theme) => (theme.palette.mode === "dark" ? "#38bdf8" : "#0284c7"),
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: "0.72rem",
-              fontWeight: 700,
-              px: 1.4,
-              py: 0.55,
-              borderRadius: 2,
-              textTransform: "none",
-              "&:hover": {
-                borderColor: (theme) => (theme.palette.mode === "dark" ? "#38bdf8" : "#0284c7"),
-                bgcolor: (theme) =>
-                  theme.palette.mode === "dark" ? "rgba(56, 189, 248, 0.12)" : "rgba(2, 132, 199, 0.1)",
-              },
-            }}
+          <Tooltip
+            title={
+              hasFuelEstimate
+                ? "Resync fuel estimate with the latest route distance"
+                : "Calculate fuel estimate from your route distance"
+            }
           >
-            Calculate Fuel
-          </Button>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={
+                hasFuelEstimate ? (
+                  <SyncIcon sx={{ fontSize: 15 }} />
+                ) : (
+                  <LocalGasStationIcon sx={{ fontSize: 15 }} />
+                )
+              }
+              onClick={onCalculateFuel}
+              sx={{
+                bgcolor: (theme) =>
+                  theme.palette.mode === "dark" ? "rgba(56, 189, 248, 0.05)" : "rgba(2, 132, 199, 0.05)",
+                borderColor: (theme) =>
+                  theme.palette.mode === "dark" ? "rgba(56, 189, 248, 0.3)" : "rgba(2, 132, 199, 0.3)",
+                color: (theme) => (theme.palette.mode === "dark" ? "#38bdf8" : "#0284c7"),
+                fontFamily: '"JetBrains Mono", monospace',
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                px: 1.4,
+                py: 0.55,
+                borderRadius: 2,
+                textTransform: "none",
+                "&:hover": {
+                  borderColor: (theme) => (theme.palette.mode === "dark" ? "#38bdf8" : "#0284c7"),
+                  bgcolor: (theme) =>
+                    theme.palette.mode === "dark" ? "rgba(56, 189, 248, 0.12)" : "rgba(2, 132, 199, 0.1)",
+                },
+              }}
+            >
+              {hasFuelEstimate ? "Refresh Fuel" : "Calculate Fuel"}
+            </Button>
+          </Tooltip>
 
           <Button
             variant="contained"
