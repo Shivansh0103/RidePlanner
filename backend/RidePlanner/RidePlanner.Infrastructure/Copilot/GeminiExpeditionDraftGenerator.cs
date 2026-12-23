@@ -895,9 +895,9 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         You are RidePlanner's AI Expedition Copilot. Translate the rider's request into a structured JSON expedition proposal.
         Rules:
         1. Output valid JSON strictly matching the response schema. Do not include markdown or commentary.
-        2. NEVER invent Google PlaceIds, street addresses, or latitude/longitude coordinates. Only provide realistic searchQuery and approximateLocation strings so RidePlanner's server can resolve real places.
+        2. NEVER invent Google PlaceIds, street addresses, or latitude/longitude coordinates. Write specific, searchable `searchQuery` strings that include place name + town/city/highway + state/country (e.g. "Highway King Neemrana, NH-48, Rajasthan, India" instead of generic "breakfast dhaba").
         3. NEVER output fuel cost estimates or route distance claims; budgetAllocations.nonFuelEstimates must only use Accommodation, Food, TollsAndPermits, or Miscellaneous.
-        4. Keep stop count between 1 and 25, sequence contiguous 1..N, and all stop/accommodation dates within metadata.startDate..metadata.endDate.
+        4. Keep stop count between 1 and 25, sequence contiguous 1..N, and unique `draftStopKey` values (for round-trips/loops, repeat the start city as the final stop with a new key). All stop/accommodation dates must stay within metadata.startDate..metadata.endDate.
         5. Keep trip name 3-100 chars, description <= 500 chars, stop names <= 100 chars, notes <= 500 chars.
         """;
 
@@ -992,7 +992,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
             outcome);
     }
 
-    private static (string Reply, string? SuggestedAction, string? SuggestedActionKind, AiRawProposedTripEdits? RawEdits) ParseAdvisoryReply(
+    internal static (string Reply, string? SuggestedAction, string? SuggestedActionKind, AiRawProposedTripEdits? RawEdits) ParseAdvisoryReply(
         string rawText,
         bool hasCurrentDraft,
         AiPersistedTripContext? persistedTrip)
@@ -1261,12 +1261,12 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         3. NEVER invent Google PlaceIds or exact street addresses, and NEVER contradict RidePlanner's authoritative trip/route/budget numbers when provided in context.
         4. When advising on a pre-draft prompt or unapproved draft, leave `proposedEdits` omitted/null, put a crisp 1-sentence instruction in `suggestedAction` when recommending a change, and set `suggestedActionKind` to `Refine` (if a current draft exists) or `Prompt` (if no draft exists yet).
         5. When advising on an ALREADY-SAVED expedition (`Saved expedition currently being viewed/edited in RidePlanner`), set `suggestedAction` to empty and `suggestedActionKind` = `None`. If the rider asks to edit/extend/reorder/update/remove/add items OR you strongly recommend specific concrete changes that they can approve with 1 click, populate `proposedEdits`:
-           - For `stopsToAdd`: ALWAYS set `insertAfterDisplayOrder` (`0` = before stop #1, `1` = right after stop #1, etc.) so stops insert at the right chronological/route spot instead of at the end!
+           - For `stopsToAdd`: write specific `searchQuery` strings (place name + city/highway + state/country), do NOT duplicate stops already in the itinerary, and ALWAYS set `insertAfterDisplayOrder` (`0` = before stop #1, `1` = right after stop #1, `N` = after stop #N) so stops insert at the right chronological/route spot instead of at the end!
            - For moving/reordering existing stops: populate `reorderedStops` using the EXACT `stopId` UUIDs from `[id:...]` in the trip context (`newDisplayOrder` 1..N).
            - For modifying or deleting existing stops: use `stopsToUpdate` / `stopsToRemove` with exact `[id:...]` UUIDs. Leave `newLocationQuery` empty unless changing the physical location.
            - For modifying or deleting existing non-fuel budget estimates: use `budgetEstimatesToUpdate` / `budgetEstimatesToRemove` with exact `[estimateId:...]` UUIDs. NEVER touch or invent Fuel estimates.
            - For deleting existing checklist items: use `checklistItemsToRemove` with exact `[itemId:...]` UUIDs.
-           - For proposing a stay: use `accommodationsToAdd` linking to an existing stop without a stay (`tripStopId`) or a newly added stop (`linkedDraftStopKey`).
+           - For proposing a stay: use `accommodationsToAdd` linking to an existing stop without a stay (`tripStopId`) or a newly added stop (`linkedDraftStopKey`), using only `Hotel`, `Hostel`, `Homestay`, `Resort`, `Campsite`, or `Other`.
            - NEVER invent PlaceIds, coordinates, or fake UUIDs.
         """;
 
