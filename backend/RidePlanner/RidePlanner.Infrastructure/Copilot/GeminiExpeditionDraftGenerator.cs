@@ -180,7 +180,11 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         var totalOutputTokens = 0;
         var hasUsage = false;
         var schemaCorrectionAttempted = false;
-        var modelUsed = _settings.Gemini.Model;
+        var preferredModel = string.Equals(operation, "Generate", StringComparison.OrdinalIgnoreCase) &&
+                             !string.IsNullOrWhiteSpace(_settings.Gemini.GenerateModel)
+            ? _settings.Gemini.GenerateModel.Trim()
+            : null;
+        var modelUsed = preferredModel ?? _settings.Gemini.Model;
 
         try
         {
@@ -188,7 +192,8 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 inputText,
                 deadlineUtc,
                 totalCts.Token,
-                cancellationToken);
+                cancellationToken,
+                preferredModelOverride: preferredModel);
 
             totalRetries += firstAttempt.RetryCount;
             modelUsed = firstAttempt.ModelUsed;
@@ -216,7 +221,8 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 correctionPrompt,
                 deadlineUtc,
                 totalCts.Token,
-                cancellationToken);
+                cancellationToken,
+                preferredModelOverride: preferredModel);
 
             totalRetries += correctionAttempt.RetryCount;
             modelUsed = correctionAttempt.ModelUsed;
@@ -276,11 +282,12 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         CancellationToken totalToken,
         CancellationToken callerToken,
         string? systemInstructionOverride = null,
-        JsonElement? responseSchemaOverride = null)
+        JsonElement? responseSchemaOverride = null,
+        string? preferredModelOverride = null)
     {
         var maxRetries = Math.Max(0, _settings.Gemini.MaxRetries);
         var endpointUri = BuildEndpointUri();
-        var candidates = _cooldownTracker.OrderCandidatesByHealth(BuildModelCandidates());
+        var candidates = _cooldownTracker.OrderCandidatesByHealth(BuildModelCandidates(preferredModelOverride));
         var modelIndex = 0;
         var untriedFailovers = candidates.Count - 1;
         var attemptedModels = new List<string>(candidates.Count);
@@ -416,7 +423,7 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
         throw new CopilotUnavailableException("AI provider is temporarily unavailable.");
     }
 
-    private IReadOnlyList<string> BuildModelCandidates()
+    private IReadOnlyList<string> BuildModelCandidates(string? preferredModelOverride = null)
     {
         var candidates = new List<string>();
 
@@ -433,6 +440,8 @@ public sealed class GeminiExpeditionDraftGenerator : IExpeditionDraftGenerator, 
                 list.Add(trimmed);
             }
         }
+
+        AddUnique(candidates, preferredModelOverride);
 
         var primary = _settings.Gemini.Model?.Trim() ?? string.Empty;
         AddUnique(candidates, primary);
