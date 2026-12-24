@@ -79,6 +79,7 @@ public class GeminiExpeditionDraftGeneratorTests
             ApiKey = "test-gemini-key",
             Model = "gemini-2.5-flash",
             FallbackModel = null,
+            FallbackModels = [],
             BaseUrl = "https://generativelanguage.googleapis.com",
             InteractionsPath = "/v1beta/interactions",
             MaxOutputTokens = 4096,
@@ -695,5 +696,50 @@ public class GeminiExpeditionDraftGeneratorTests
         var req4Result = await generator.GenerateAsync(CreateSampleRequest());
         Assert.Equal("gemini-3.6-flash", req4Result.ModelName);
         Assert.False(tracker.IsInCooldown("gemini-3.6-flash"));
+    }
+
+    [Fact]
+    public async Task TaskBasedRouting_UsesGenerateModelForDraftGeneration_AndPrimaryModelForDiscuss()
+    {
+        var handler = new QueuedHttpMessageHandler();
+        handler.EnqueueResponse(HttpStatusCode.OK, WrapInInteractionsStepsResponse(ValidDraftJson(), 120, 300));
+        handler.EnqueueResponse(
+            HttpStatusCode.OK,
+            WrapInInteractionsStepsResponse(
+                """{"reply":"2 days works nicely for Delhi to Agra.","suggestedAction":"","suggestedActionKind":"None"}""",
+                80,
+                60));
+
+        var settings = CreateEnabledSettings();
+        settings.Gemini.Model = "gemini-3.5-flash-lite";
+        settings.Gemini.GenerateModel = "gemini-3.6-flash";
+        settings.Gemini.FallbackModel = "gemini-3.6-flash";
+        settings.Gemini.FallbackModels = ["gemini-3.8-flash"];
+
+        var generator = new GeminiExpeditionDraftGenerator(
+            new HttpClient(handler),
+            Options.Create(settings),
+            NullLogger<GeminiExpeditionDraftGenerator>.Instance,
+            (_, _) => Task.CompletedTask,
+            () => 0.5,
+            new GeminiModelCooldownTracker());
+
+        var genResult = await generator.GenerateAsync(CreateSampleRequest());
+        var discussResult = await generator.DiscussAsync(new AiPlanDiscussionRequest(
+            Message: "Are 2 days enough?",
+            History: [],
+            CurrentDraft: null,
+            CurrentPrompt: null,
+            PreferredCurrencyCode: "INR",
+            PreferredDistanceUnit: DistanceUnit.Kilometers,
+            DefaultVehicleName: null,
+            DefaultFuelEfficiencyKmPerLitre: null));
+
+        using var genDoc = JsonDocument.Parse(handler.RequestBodies[0]);
+        using var discussDoc = JsonDocument.Parse(handler.RequestBodies[1]);
+        Assert.Equal("gemini-3.6-flash", genDoc.RootElement.GetProperty("model").GetString());
+        Assert.Equal("gemini-3.6-flash", genResult.ModelName);
+        Assert.Equal("gemini-3.5-flash-lite", discussDoc.RootElement.GetProperty("model").GetString());
+        Assert.Equal("gemini-3.5-flash-lite", discussResult.ModelName);
     }
 }

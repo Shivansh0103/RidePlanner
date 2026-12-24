@@ -101,31 +101,36 @@ public class CopilotGenerateAndRefineTests
         }
     }
 
-    private static AiRawExpeditionDraft CreateValidRawDraft() => new(
-        Metadata: new AiRawMetadata(
-            "Delhi to Manali Escape",
-            "Weekend mountain motorcycle run",
-            new DateOnly(2026, 6, 15),
-            new DateOnly(2026, 6, 17),
-            "AdventureMotorcycle"),
-        Stops:
-        [
-            new AiRawStop("stop-1", 1, 1, "Delhi Start", "India Gate, New Delhi", "New Delhi", TripStopCategory.Checkpoint, new DateOnly(2026, 6, 15), new DateOnly(2026, 6, 15), "05:30 start"),
-            new AiRawStop("stop-2", 2, 1, "Manali Base", "Manali, Himachal Pradesh", "Manali, HP", TripStopCategory.Hotel, new DateOnly(2026, 6, 15), new DateOnly(2026, 6, 17), "Stay 2 nights")
-        ],
-        Accommodations:
-        [
-            new AiRawAccommodation("stay-1", "stop-2", "Manali Rider Homestay", AccommodationType.Homestay, new DateOnly(2026, 6, 15), new DateOnly(2026, 6, 17), 3200m, "Bike parking")
-        ],
-        BudgetAllocations: new AiRawBudgetAllocations(
-            15000m,
+    private static AiRawExpeditionDraft CreateValidRawDraft()
+    {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30));
+        var end = start.AddDays(2);
+        return new AiRawExpeditionDraft(
+            Metadata: new AiRawMetadata(
+                "Delhi to Manali Escape",
+                "Weekend mountain motorcycle run",
+                start,
+                end,
+                "AdventureMotorcycle"),
+            Stops:
             [
-                new AiRawBudgetEstimate(BudgetCategoryType.Accommodation, "Homestay", 3200m),
-                new AiRawBudgetEstimate(BudgetCategoryType.Food, "Meals", 2500m)
-            ]),
-        Checklist: new AiRawChecklist([
-            new AiRawChecklistCategory("Gear", [new AiRawChecklistItem("Rain liner", true)])
-        ]));
+                new AiRawStop("stop-1", 1, 1, "Delhi Start", "India Gate, New Delhi", "New Delhi", TripStopCategory.Checkpoint, start, start, "05:30 start"),
+                new AiRawStop("stop-2", 2, 1, "Manali Base", "Manali, Himachal Pradesh", "Manali, HP", TripStopCategory.Hotel, start, end, "Stay 2 nights")
+            ],
+            Accommodations:
+            [
+                new AiRawAccommodation("stay-1", "stop-2", "Manali Rider Homestay", AccommodationType.Homestay, start, end, 3200m, "Bike parking")
+            ],
+            BudgetAllocations: new AiRawBudgetAllocations(
+                15000m,
+                [
+                    new AiRawBudgetEstimate(BudgetCategoryType.Accommodation, "Homestay", 3200m),
+                    new AiRawBudgetEstimate(BudgetCategoryType.Food, "Meals", 2500m)
+                ]),
+            Checklist: new AiRawChecklist([
+                new AiRawChecklistCategory("Gear", [new AiRawChecklistItem("Rain liner", true)])
+            ]));
+    }
 
     [Fact]
     public async Task GenerateExpeditionDraft_ResolvesPlaces_ComputesFuel_AndReturnsVersionedDraft()
@@ -319,5 +324,44 @@ public class CopilotGenerateAndRefineTests
 
         var refResult = refineValidator.Validate(new RefineExpeditionDraftCommand(badDraft, "Make day 1 shorter"));
         Assert.False(refResult.IsValid);
+    }
+
+    [Fact]
+    public async Task GenerateExpeditionDraft_WhenAiReturnsPastDates_ShiftsForwardPreservingDurationAndAddsWarning()
+    {
+        var generator = new StubDraftGenerator
+        {
+            NextRawDraft = new AiRawExpeditionDraft(
+                new AiRawMetadata("Delhi to Agra Bike Ride", "2-day heritage ride", new DateOnly(2024, 3, 10), new DateOnly(2024, 3, 11), "AdventureMotorcycle"),
+                [
+                    new AiRawStop("stop-1", 1, 1, "Delhi Start", "India Gate, New Delhi", "New Delhi", TripStopCategory.Checkpoint, new DateOnly(2024, 3, 10), new DateOnly(2024, 3, 10), null),
+                    new AiRawStop("stop-2", 2, 2, "Agra Base", "Taj Mahal, Agra", "Agra", TripStopCategory.Attraction, new DateOnly(2024, 3, 11), new DateOnly(2024, 3, 11), null)
+                ],
+                [
+                    new AiRawAccommodation("stay-1", "stop-2", "Agra Stay", AccommodationType.Hotel, new DateOnly(2024, 3, 10), new DateOnly(2024, 3, 11), 2200m, null)
+                ],
+                new AiRawBudgetAllocations(8000m, []),
+                new AiRawChecklist([]))
+        };
+
+        var handler = new GenerateExpeditionDraftCommandHandler(
+            generator,
+            new StubPlaceResolutionService(),
+            new StubRouteDistanceService(),
+            new FakeUserProfileRepository(null),
+            new FakeCurrentUserService());
+
+        var preferredStart = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(10));
+        var draft = await handler.Handle(new GenerateExpeditionDraftCommand(
+            Prompt: "2 day Delhi to Agra bike ride",
+            PreferredStartDate: preferredStart));
+
+        Assert.Equal(preferredStart, draft.Metadata.StartDate);
+        Assert.Equal(preferredStart.AddDays(1), draft.Metadata.EndDate);
+        Assert.Equal(preferredStart, draft.Stops[0].ArrivalDate);
+        Assert.Equal(preferredStart.AddDays(1), draft.Stops[1].ArrivalDate);
+        Assert.Equal(preferredStart, draft.Accommodations[0].CheckInDate);
+        Assert.Equal(preferredStart.AddDays(1), draft.Accommodations[0].CheckOutDate);
+        Assert.Contains(draft.Warnings, w => w.Code == "DATE_ADJUSTED_TO_FUTURE");
     }
 }

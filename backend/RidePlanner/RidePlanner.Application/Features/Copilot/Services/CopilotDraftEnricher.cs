@@ -25,7 +25,10 @@ public static class CopilotDraftEnricher
         IReadOnlyDictionary<string, DraftStopDto>? previousStopsByKey,
         IPlaceResolutionService placeResolutionService,
         IRouteDistanceService routeDistanceService,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool shiftPastStartDate = false,
+        DateOnly? defaultStartDate = null,
+        DateOnly? todayUtc = null)
     {
         var normalizedCurrency = UserProfile.SupportedCurrencies.Contains(currencyCode.Trim().ToUpperInvariant())
             ? currencyCode.Trim().ToUpperInvariant()
@@ -39,13 +42,37 @@ public static class CopilotDraftEnricher
                 new Dictionary<string, string[]> { ["draft"] = errors.ToArray() });
         }
 
+        var warnings = new List<DraftWarningDto>();
+
+        // Deterministic guard against LLMs returning training-cutoff past dates on fresh generations.
+        var effectiveToday = todayUtc ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var startDate = rawDraft.Metadata.StartDate;
+        var endDate = rawDraft.Metadata.EndDate;
+        var dateOffsetDays = 0;
+
+        if (shiftPastStartDate && startDate < effectiveToday)
+        {
+            var durationDays = endDate.DayNumber - startDate.DayNumber;
+            var anchorStart = defaultStartDate is { } preferred && preferred >= effectiveToday
+                ? preferred
+                : effectiveToday.AddDays(14);
+            dateOffsetDays = anchorStart.DayNumber - startDate.DayNumber;
+            startDate = anchorStart;
+            endDate = anchorStart.AddDays(Math.Max(0, durationDays));
+
+            warnings.Add(new DraftWarningDto(
+                "DATE_ADJUSTED_TO_FUTURE",
+                null,
+                $"AI suggested past dates; RidePlanner shifted the expedition to {startDate:yyyy-MM-dd} – {endDate:yyyy-MM-dd}. Adjust dates anytime below."));
+        }
+
         var metadata = new DraftMetadataDto(
             Name: Truncate(rawDraft.Metadata.Name.Trim(), CopilotContractConstraints.MaxTripNameLength),
             Description: string.IsNullOrWhiteSpace(rawDraft.Metadata.Description)
                 ? null
                 : Truncate(rawDraft.Metadata.Description.Trim(), CopilotContractConstraints.MaxTripDescriptionLength),
-            StartDate: rawDraft.Metadata.StartDate,
-            EndDate: rawDraft.Metadata.EndDate,
+            StartDate: startDate,
+            EndDate: endDate,
             CurrencyCode: normalizedCurrency,
             TravelStyle: string.IsNullOrWhiteSpace(rawDraft.Metadata.TravelStyle)
                 ? null
@@ -54,6 +81,13 @@ public static class CopilotDraftEnricher
         var orderedRawStops = rawDraft.Stops
             .OrderBy(s => s.Sequence)
             .ThenBy(s => s.ArrivalDate)
+            .Select(s => dateOffsetDays == 0
+                ? s
+                : s with
+                {
+                    ArrivalDate = s.ArrivalDate.AddDays(dateOffsetDays),
+                    DepartureDate = s.DepartureDate.AddDays(dateOffsetDays)
+                })
             .ToList();
 
         var resolvedStops = await ResolveStopsAsync(
@@ -64,7 +98,6 @@ public static class CopilotDraftEnricher
             placeResolutionService,
             cancellationToken);
 
-        var warnings = new List<DraftWarningDto>();
         foreach (var stop in resolvedStops)
         {
             if (stop.ResolutionStatus == PlaceResolutionStatus.Ambiguous)
@@ -84,17 +117,22 @@ public static class CopilotDraftEnricher
         }
 
         var accommodations = rawDraft.Accommodations
-            .Select(a => new DraftAccommodationDto(
-                DraftAccommodationKey: a.DraftAccommodationKey.Trim(),
-                LinkedDraftStopKey: a.LinkedDraftStopKey.Trim(),
-                Name: Truncate(a.Name.Trim(), CopilotContractConstraints.MaxStopNameLength),
-                Type: Enum.IsDefined(a.Type) ? a.Type : AccommodationType.Other,
-                CheckInDate: ClampDate(a.CheckInDate, metadata.StartDate, metadata.EndDate),
-                CheckOutDate: ClampDate(a.CheckOutDate < a.CheckInDate ? a.CheckInDate : a.CheckOutDate, metadata.StartDate, metadata.EndDate),
-                EstimatedCost: Math.Max(0m, Math.Round(a.EstimatedCost, 2, MidpointRounding.AwayFromZero)),
-                BookingNotes: string.IsNullOrWhiteSpace(a.BookingNotes)
-                    ? null
-                    : Truncate(a.BookingNotes.Trim(), CopilotContractConstraints.MaxStopNotesLength)))
+            .Select(a =>
+            {
+                var shiftedCheckIn = dateOffsetDays == 0 ? a.CheckInDate : a.CheckInDate.AddDays(dateOffsetDays);
+                var shiftedCheckOut = dateOffsetDays == 0 ? a.CheckOutDate : a.CheckOutDate.AddDays(dateOffsetDays);
+                return new DraftAccommodationDto(
+                    DraftAccommodationKey: a.DraftAccommodationKey.Trim(),
+                    LinkedDraftStopKey: a.LinkedDraftStopKey.Trim(),
+                    Name: Truncate(a.Name.Trim(), CopilotContractConstraints.MaxStopNameLength),
+                    Type: Enum.IsDefined(a.Type) ? a.Type : AccommodationType.Other,
+                    CheckInDate: ClampDate(shiftedCheckIn, metadata.StartDate, metadata.EndDate),
+                    CheckOutDate: ClampDate(shiftedCheckOut < shiftedCheckIn ? shiftedCheckIn : shiftedCheckOut, metadata.StartDate, metadata.EndDate),
+                    EstimatedCost: Math.Max(0m, Math.Round(a.EstimatedCost, 2, MidpointRounding.AwayFromZero)),
+                    BookingNotes: string.IsNullOrWhiteSpace(a.BookingNotes)
+                        ? null
+                        : Truncate(a.BookingNotes.Trim(), CopilotContractConstraints.MaxStopNotesLength));
+            })
             .ToList();
 
         var nonFuelEstimates = (rawDraft.BudgetAllocations?.NonFuelEstimates ?? [])

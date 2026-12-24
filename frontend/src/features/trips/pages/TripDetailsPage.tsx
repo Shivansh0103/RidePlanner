@@ -643,6 +643,7 @@ export default function TripDetailsPage() {
                       sx={{
                         flex: 1,
                         overflowY: "auto",
+                        overflowX: "hidden",
                         pr: 0.8,
                         "&::-webkit-scrollbar": {
                           width: "5px",
@@ -709,12 +710,23 @@ export default function TripDetailsPage() {
                                     </Box>
                                   )}
                                 </Typography>
+                                {stop.notes && (
+                                  <Typography
+                                    title={stop.notes}
+                                    className="font-mono"
+                                    sx={{
+                                      color: "text.secondary",
+                                      fontSize: "0.68rem",
+                                      whiteSpace: "nowrap",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      mt: 0.25,
+                                    }}
+                                  >
+                                    {stop.notes}
+                                  </Typography>
+                                )}
                               </Box>
-                              {stop.notes && (
-                                <Typography className="font-mono" sx={{ color: "text.secondary", fontSize: "0.7rem", whiteSpace: "nowrap" }}>
-                                  {stop.notes}
-                                </Typography>
-                              )}
                             </Box>
                           );
                         })}
