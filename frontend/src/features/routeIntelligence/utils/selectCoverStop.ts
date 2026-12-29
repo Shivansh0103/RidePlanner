@@ -1,31 +1,72 @@
 import type { TripStop } from "@/features/tripStops/types/tripStop";
 import { TripStopCategory } from "@/features/tripStops/types/tripStopCategory";
 
-/**
- * Smart cover photo priority so trip cards don't default to a home-city origin or fuel stop:
- * Destination -> Attraction -> Checkpoint -> last stop with a PlaceId.
- */
-export function selectCoverStopPlaceId(
-  stops: Array<Pick<TripStop, "placeId" | "category" | "displayOrder">>
-): string | null {
-  const withPlaceId = stops
-    .filter((s): s is Pick<TripStop, "category" | "displayOrder"> & { placeId: string } =>
-      Boolean(s.placeId && s.placeId.trim().length > 0)
-    )
-    .sort((a, b) => a.displayOrder - b.displayOrder);
+type CoverStopCandidate = Pick<TripStop, "placeId" | "category" | "displayOrder"> & {
+  name?: string;
+};
 
-  if (withPlaceId.length === 0) {
+function normalizeName(name?: string): string {
+  return (name ?? "").trim().toLowerCase();
+}
+
+function isSamePlaceAsOrigin(
+  stop: CoverStopCandidate,
+  origin: CoverStopCandidate
+): boolean {
+  if (stop.placeId && origin.placeId && stop.placeId === origin.placeId) {
+    return true;
+  }
+
+  const stopName = normalizeName(stop.name);
+  const originName = normalizeName(origin.name);
+  return stopName.length > 0 && stopName === originName;
+}
+
+/**
+ * Selects the hero cover photo stop while skipping the departure origin (and matching
+ * return-to-origin stop on round trips) so trips like "Delhi -> Jaipur -> Delhi" or
+ * "Delhi -> Leh -> Delhi" showcase Jaipur / Leh instead of Delhi.
+ */
+export function selectCoverStopPlaceId(stops: CoverStopCandidate[]): string | null {
+  const orderedAll = [...stops].sort((a, b) => a.displayOrder - b.displayOrder);
+  if (orderedAll.length === 0) {
     return null;
   }
 
-  const destination = withPlaceId.find((s) => s.category === TripStopCategory.Destination);
-  if (destination) return destination.placeId;
+  const origin = orderedAll[0];
+  const last = orderedAll[orderedAll.length - 1];
 
-  const attraction = withPlaceId.find((s) => s.category === TripStopCategory.Attraction);
+  // Filter to stops with usable PlaceIds, excluding origin & matching return-to-origin on round trips.
+  const allWithPlaceId = orderedAll.filter(
+    (s): s is CoverStopCandidate & { placeId: string } =>
+      Boolean(s.placeId && s.placeId.trim().length > 0)
+  );
+
+  if (allWithPlaceId.length === 0) {
+    return null;
+  }
+
+  const nonOrigin = allWithPlaceId.filter((s, _, arr) => {
+    if (s === origin) return false;
+    if (orderedAll.length > 2 && s === last && isSamePlaceAsOrigin(s, origin)) {
+      return false;
+    }
+    return arr.length > 1;
+  });
+
+  const pool = nonOrigin.length > 0 ? nonOrigin : allWithPlaceId;
+
+  // Prefer the furthest (last) non-origin Destination (e.g. Leh in Delhi -> Manali -> Leh).
+  const destinations = pool.filter((s) => s.category === TripStopCategory.Destination);
+  if (destinations.length > 0) {
+    return destinations[destinations.length - 1].placeId;
+  }
+
+  const attraction = pool.find((s) => s.category === TripStopCategory.Attraction);
   if (attraction) return attraction.placeId;
 
-  const checkpoint = withPlaceId.find((s) => s.category === TripStopCategory.Checkpoint);
+  const checkpoint = pool.find((s) => s.category === TripStopCategory.Checkpoint);
   if (checkpoint) return checkpoint.placeId;
 
-  return withPlaceId[withPlaceId.length - 1].placeId;
+  return pool[pool.length - 1].placeId;
 }

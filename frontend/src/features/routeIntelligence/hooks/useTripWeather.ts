@@ -8,8 +8,10 @@ export const routeIntelligenceKeys = {
     ["routeIntelligence", "weather", tripId, stopsSignature] as const,
   elevation: (tripId: string, pathSignature: string) =>
     ["routeIntelligence", "elevation", tripId, pathSignature] as const,
-  photo: (placeId: string, maxWidth: number) =>
-    ["routeIntelligence", "photo", placeId, maxWidth] as const,
+  photo: (placeId: string, maxWidth: number, photoIndex = 0) =>
+    ["routeIntelligence", "photo", placeId, maxWidth, photoIndex] as const,
+  photoList: (placeId: string) =>
+    ["routeIntelligence", "photoList", placeId] as const,
 };
 
 export function useTripWeather(

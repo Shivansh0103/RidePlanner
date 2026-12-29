@@ -42,15 +42,42 @@ function safeDecodeHeader(value: string | undefined): string | null {
   }
 }
 
+export interface PlacePhotoInfo {
+  index: number;
+  widthPx: number | null;
+  heightPx: number | null;
+  attributionText: string | null;
+  attributionUri: string | null;
+}
+
+export interface PlacePhotosListResponse {
+  placeId: string;
+  count: number;
+  photos: PlacePhotoInfo[];
+}
+
+export async function getPlacePhotosList(
+  placeId: string,
+  maxPhotos = 6,
+  signal?: AbortSignal
+): Promise<PlacePhotosListResponse> {
+  const response = await apiClient.get<PlacePhotosListResponse>(
+    `/places/${encodeURIComponent(placeId)}/photos`,
+    { params: { maxPhotos }, signal }
+  );
+  return response.data;
+}
+
 export async function fetchPlacePhoto(
   placeId: string,
   maxWidth: PhotoWidth = 640,
+  photoIndex = 0,
   signal?: AbortSignal
 ): Promise<PlacePhotoResult | null> {
   const response = await apiClient.get<Blob>(
     `/places/${encodeURIComponent(placeId)}/photo`,
     {
-      params: { maxWidth },
+      params: { maxWidth, index: photoIndex },
       responseType: "blob",
       signal,
     }
