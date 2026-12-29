@@ -11,11 +11,13 @@ using RidePlanner.Application.Abstractions.Copilot;
 using RidePlanner.Application.Abstractions.Identity;
 using RidePlanner.Application.Abstractions.Notifications;
 using RidePlanner.Application.Abstractions.Persistence;
+using RidePlanner.Application.Abstractions.RouteIntelligence;
 using RidePlanner.Infrastructure.Copilot;
 using RidePlanner.Infrastructure.Identity;
 using RidePlanner.Infrastructure.Notifications;
 using RidePlanner.Infrastructure.Persistence;
 using RidePlanner.Infrastructure.Persistence.Repositories;
+using RidePlanner.Infrastructure.RouteIntelligence;
 
 namespace RidePlanner.Infrastructure;
 
@@ -151,6 +153,11 @@ public static class DependencyInjection
         services.Configure<GoogleMapsServerSettings>(configuration.GetSection(GoogleMapsServerSettings.SectionName));
         services.AddHttpClient<IPlaceResolutionService, GooglePlacesResolutionService>();
         services.AddHttpClient<IRouteDistanceService, GoogleRoutesDistanceService>();
+
+        services.AddSingleton(TimeProvider.System);
+        services.Configure<RouteIntelligenceSettings>(configuration.GetSection(RouteIntelligenceSettings.SectionName));
+        services.AddHttpClient<IWeatherService, OpenMeteoWeatherService>();
+        services.AddHttpClient<IElevationService, OpenMeteoElevationService>();
 
         services.AddSingleton<ISmtpClientFactory, DefaultSmtpClientFactory>();
 
