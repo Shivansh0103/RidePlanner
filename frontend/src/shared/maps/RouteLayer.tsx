@@ -1,41 +1,90 @@
 import { Polyline } from "@vis.gl/react-google-maps";
+import { useMemo } from "react";
 
 import { useThemeMode } from "@/app/theme/ThemeContext";
 
 import { useRoute } from "./hooks/useRoute";
 import type { MapStop } from "./types/map";
+import { getDayColor, sliceRouteByLegs } from "./utils/mapRouteUtils";
 
 interface RouteLayerProps {
   stops: MapStop[];
+  dayFilter?: number | null;
+  selectedStopId?: string | null;
 }
 
-export default function RouteLayer({ stops }: RouteLayerProps) {
+export default function RouteLayer({
+  stops,
+  dayFilter = null,
+  selectedStopId = null,
+}: RouteLayerProps) {
   const { route } = useRoute(stops);
   const { resolvedTheme } = useThemeMode();
   const isDark = resolvedTheme === "dark";
+
+  const hasDistinctDays = useMemo(() => {
+    const days = new Set(stops.map((s) => s.dayNumber ?? 1));
+    return days.size > 1;
+  }, [stops]);
+
+  const segments = useMemo(() => {
+    if (!route?.geometry?.path?.length) return [];
+    return sliceRouteByLegs(route.geometry.path, stops);
+  }, [route, stops]);
 
   if (!route) {
     return null;
   }
 
-  const path = route.geometry.path
-    .filter((point) => point.latitude !== null && point.longitude !== null)
-    .map((point) => ({
-      lat: point.latitude!,
-      lng: point.longitude!,
-    }));
+  // Single polyline fallback if legs couldn't be sliced cleanly or only 1 day exists with no filter
+  if (segments.length === 0 || (!hasDistinctDays && dayFilter === null && !selectedStopId)) {
+    const path = route.geometry.path
+      .filter((point) => point.latitude !== null && point.longitude !== null)
+      .map((point) => ({
+        lat: point.latitude!,
+        lng: point.longitude!,
+      }));
 
-  if (path.length === 0) {
-    return null;
+    if (path.length === 0) {
+      return null;
+    }
+
+    return (
+      <Polyline
+        path={path}
+        strokeColor={isDark ? "#818cf8" : "#4f46e5"}
+        strokeOpacity={0.92}
+        strokeWeight={6}
+        zIndex={2}
+      />
+    );
   }
 
   return (
-    <Polyline
-      path={path}
-      strokeColor={isDark ? "#818cf8" : "#4f46e5"}
-      strokeOpacity={0.9}
-      strokeWeight={6}
-      zIndex={2}
-    />
+    <>
+      {segments.map((seg, idx) => {
+        const isDayActive = dayFilter === null || seg.dayNumber === dayFilter;
+        const isConnectedToSelected =
+          Boolean(selectedStopId) &&
+          (seg.startStopId === selectedStopId || seg.endStopId === selectedStopId);
+
+        const color = hasDistinctDays
+          ? getDayColor(seg.dayNumber)
+          : isDark
+            ? "#818cf8"
+            : "#4f46e5";
+
+        return (
+          <Polyline
+            key={`${seg.startStopId}-${seg.endStopId}-${idx}`}
+            path={seg.path}
+            strokeColor={color}
+            strokeOpacity={!isDayActive ? 0.2 : isConnectedToSelected ? 1 : 0.9}
+            strokeWeight={!isDayActive ? 4 : isConnectedToSelected ? 7.5 : 5.5}
+            zIndex={isConnectedToSelected ? 5 : isDayActive ? 3 : 1}
+          />
+        );
+      })}
+    </>
   );
 }

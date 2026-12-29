@@ -3,6 +3,7 @@ import { Box, Fade, Stack, Typography } from "@mui/material";
 import { useState } from "react";
 
 import type { TripStop } from "@/features/tripStops/types/tripStop";
+import type { MapStopWeatherHint } from "@/shared/maps/types/map";
 import type { RouteLeg } from "@/shared/maps/types/route";
 
 import type { TripStopsViewMode } from "../types/tripStopsViewMode";
@@ -20,9 +21,20 @@ type TripStopsViewProps = {
 
   selectedStopId?: string | null;
   onStopSelect?: (stopId: string) => void;
+
+  weatherByStopId?: Record<string, MapStopWeatherHint>;
+  elevationByStopId?: Record<string, number>;
+  distanceUnit?: "Kilometers" | "Miles";
 };
 
-export default function TripStopsView({ headerAction, routeLegs, ...props }: TripStopsViewProps) {
+export default function TripStopsView({
+  headerAction,
+  routeLegs,
+  weatherByStopId,
+  elevationByStopId,
+  distanceUnit = "Kilometers",
+  ...props
+}: TripStopsViewProps) {
   const [viewMode, setViewMode] = useState<TripStopsViewMode>("list");
 
   return (
@@ -63,6 +75,9 @@ export default function TripStopsView({ headerAction, routeLegs, ...props }: Tri
               routeLegs={routeLegs}
               selectedStopId={props.selectedStopId}
               onStopSelect={props.onStopSelect}
+              weatherByStopId={weatherByStopId}
+              elevationByStopId={elevationByStopId}
+              distanceUnit={distanceUnit}
             />
           ) : (
             <TripStopsListView
@@ -73,6 +88,9 @@ export default function TripStopsView({ headerAction, routeLegs, ...props }: Tri
               routeLegs={routeLegs}
               selectedStopId={props.selectedStopId}
               onStopSelect={props.onStopSelect}
+              weatherByStopId={weatherByStopId}
+              elevationByStopId={elevationByStopId}
+              distanceUnit={distanceUnit}
             />
           )}
         </Box>

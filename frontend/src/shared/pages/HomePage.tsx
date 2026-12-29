@@ -25,7 +25,9 @@ import { useNavigate } from "react-router-dom";
 import { useThemeMode } from "@/app/theme/ThemeContext";
 import { useAccommodations } from "@/features/accommodations";
 import { useTripReadiness } from "@/features/readiness";
+import { PlacePhotoBanner, selectCoverStopPlaceId } from "@/features/routeIntelligence";
 import { useTrips } from "@/features/trips";
+import { useTripStops } from "@/features/tripStops/hooks/useTripStops";
 import { LoadingSpinner } from "@/shared/ui";
 import { formatDate } from "@/shared/utils";
 
@@ -54,9 +56,11 @@ export default function HomePage() {
     }
   }, [spotlightTrip]);
 
-  // Fetch real readiness and lodging for the selected spotlight trip
+  // Fetch real readiness, lodging, and stops (for destination cover photo) for the spotlight trip
   const { data: readiness } = useTripReadiness(spotlightTrip?.id ?? "");
   const { data: accommodations = [] } = useAccommodations(spotlightTrip?.id ?? "");
+  const { data: spotlightStops = [] } = useTripStops(spotlightTrip?.id ?? "", Boolean(spotlightTrip?.id));
+  const spotlightCoverPlaceId = selectCoverStopPlaceId(spotlightStops);
 
   const handleSelectTrip = (id: string) => {
     setSelectedTripId(id);
@@ -282,8 +286,20 @@ export default function HomePage() {
                   : `radial-gradient(circle at 80% 20%, rgba(79, 70, 229, 0.08), transparent 50%), radial-gradient(circle at 20% 80%, rgba(5, 150, 105, 0.05), transparent 50%)`,
               }}
             >
+              <PlacePhotoBanner
+                placeId={spotlightCoverPlaceId}
+                alt={spotlightTrip.name}
+                maxWidth={1000}
+                lazy={false}
+                scrim={
+                  isDark
+                    ? "linear-gradient(105deg, rgba(15, 16, 20, 0.94) 0%, rgba(15, 16, 20, 0.78) 48%, rgba(15, 16, 20, 0.42) 100%)"
+                    : "linear-gradient(105deg, rgba(248, 250, 252, 0.95) 0%, rgba(248, 250, 252, 0.82) 50%, rgba(248, 250, 252, 0.5) 100%)"
+                }
+              />
+
               {/* Card Header with Quick Trip Selector */}
-              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: 2 }}>
+              <Box sx={{ position: "relative", zIndex: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: 2 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Chip
                     label={spotlightTrip.status === "Active" ? "LIVE EXPEDITION" : "FEATURED SPOTLIGHT"}
@@ -341,7 +357,7 @@ export default function HomePage() {
               </Box>
 
               {/* Spotlight Content */}
-              <Box sx={{ my: "auto" }}>
+              <Box sx={{ position: "relative", zIndex: 1, my: "auto" }}>
                 <Typography
                   variant="h3"
                   sx={{
@@ -381,7 +397,7 @@ export default function HomePage() {
               </Box>
 
               {/* High Density Metrics Row */}
-              <Box sx={{ pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
+              <Box sx={{ position: "relative", zIndex: 1, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
                 <Grid container spacing={2} sx={{ alignItems: "center" }}>
                   <Grid size={{ xs: 4 }}>
                     <Typography className="font-mono" sx={{ color: "text.secondary", fontWeight: 700, letterSpacing: "0.06em", fontSize: "0.65rem", mb: 0.3 }}>

@@ -8,3 +8,4 @@ export * from "./providers/MapProvider";
 export { default as RouteLayer } from "./RouteLayer";
 export * from "./services";
 export * from "./types";
+export * from "./utils/mapRouteUtils";

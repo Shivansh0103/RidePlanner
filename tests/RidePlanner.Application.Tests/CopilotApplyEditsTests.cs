@@ -38,6 +38,7 @@ public class CopilotApplyEditsTests
         public Task<IReadOnlyList<TripStop>> GetByTripIdAsync(Guid tripId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<TripStop>>(stops);
         public Task<TripStop?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult<TripStop?>(null);
+        public Task<bool> ExistsForOwnerByPlaceIdAsync(string placeId, Guid ownerUserId, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public void Add(TripStop tripStop) => AddedStops.Add(tripStop);
         public void Remove(TripStop tripStop) => RemovedStops.Add(tripStop);
         public Task ReorderAsync(Guid tripId, IReadOnlyList<Guid> orderedStopIds, CancellationToken cancellationToken = default) => Task.CompletedTask;

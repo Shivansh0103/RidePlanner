@@ -1,5 +1,6 @@
 import { Box, Stack } from "@mui/material";
 
+import type { MapStopWeatherHint } from "@/shared/maps/types/map";
 import type { RouteLeg } from "@/shared/maps/types/route";
 
 import { useScrollToSelection } from "../hooks/useScrollToSelection";
@@ -15,6 +16,10 @@ type TripStopsTimelineViewProps = {
 
   selectedStopId?: string | null;
   onStopSelect?: (stopId: string) => void;
+
+  weatherByStopId?: Record<string, MapStopWeatherHint>;
+  elevationByStopId?: Record<string, number>;
+  distanceUnit?: "Kilometers" | "Miles";
 };
 
 export function TripStopsTimelineView({
@@ -24,6 +29,9 @@ export function TripStopsTimelineView({
   routeLegs,
   selectedStopId,
   onStopSelect,
+  weatherByStopId,
+  elevationByStopId,
+  distanceUnit = "Kilometers",
 }: TripStopsTimelineViewProps) {
   const groups = groupStopsByDay(stops, routeLegs);
   const { registerRef } = useScrollToSelection(selectedStopId);
@@ -41,6 +49,9 @@ export function TripStopsTimelineView({
             selectedStopId={selectedStopId}
             onStopSelect={onStopSelect}
             registerRef={registerRef}
+            weatherByStopId={weatherByStopId}
+            elevationByStopId={elevationByStopId}
+            distanceUnit={distanceUnit}
           />
         ))}
       </Stack>

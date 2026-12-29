@@ -3,10 +3,14 @@ import DirectionsCarIcon from "@mui/icons-material/DirectionsCar";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import PlaceIcon from "@mui/icons-material/Place";
+import WbTwilightIcon from "@mui/icons-material/WbTwilight";
 import { Box, Chip, Collapse, IconButton, Paper, Stack, Typography } from "@mui/material";
 import { useState } from "react";
 
+import { formatDaylightWindow } from "@/features/routeIntelligence/utils/dailyRouteStats";
+import type { MapStopWeatherHint } from "@/shared/maps/types/map";
 import type { RouteLeg } from "@/shared/maps/types/route";
+import { getDayColor } from "@/shared/maps/utils/mapRouteUtils";
 import { formatDate } from "@/shared/utils/date";
 
 import type { TimelineGroup } from "../types/timelineGroup";
@@ -25,6 +29,10 @@ type TimelineDayProps = {
   onStopSelect?: (stopId: string) => void;
 
   registerRef?: (stopId: string) => (element: HTMLDivElement | null) => void;
+
+  weatherByStopId?: Record<string, MapStopWeatherHint>;
+  elevationByStopId?: Record<string, number>;
+  distanceUnit?: "Kilometers" | "Miles";
 };
 
 export function TimelineDay({
@@ -35,8 +43,23 @@ export function TimelineDay({
   selectedStopId,
   onStopSelect,
   registerRef,
+  weatherByStopId,
+  elevationByStopId,
+  distanceUnit = "Kilometers",
 }: TimelineDayProps) {
   const [isExpanded, setIsExpanded] = useState(true);
+
+  const dayColor = getDayColor(group.dayNumber);
+  const firstDayWeather = group.stops
+    .map((s) => weatherByStopId?.[s.id])
+    .find((w) => w && w.sunrise && w.sunset);
+  const daylightText = firstDayWeather
+    ? formatDaylightWindow(
+        firstDayWeather.sunrise ?? null,
+        firstDayWeather.sunset ?? null,
+        firstDayWeather.daylightMinutes ?? null
+      )
+    : null;
 
   const stopCountText = `${group.stopCount} ${group.stopCount === 1 ? "stop" : "stops"}`;
 
@@ -88,8 +111,8 @@ export function TimelineDay({
               px: 1.5,
               py: 0.5,
               borderRadius: 1.5,
-              bgcolor: "primary.main",
-              color: "primary.contrastText",
+              bgcolor: dayColor,
+              color: "#ffffff",
               fontWeight: 700,
               fontSize: "0.875rem",
               lineHeight: 1.2,
@@ -115,7 +138,23 @@ export function TimelineDay({
           </Stack>
         </Stack>
 
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}>
+          {daylightText && (
+            <Chip
+              icon={<WbTwilightIcon sx={{ fontSize: "0.85rem !important" }} />}
+              label={daylightText}
+              size="small"
+              variant="outlined"
+              sx={{
+                fontWeight: 600,
+                bgcolor: "background.paper",
+                fontSize: "0.7rem",
+                fontFamily: '"JetBrains Mono", monospace',
+                borderColor: "divider",
+              }}
+            />
+          )}
+
           {hasDayMetrics && (
             <Chip
               icon={<DirectionsCarIcon fontSize="small" />}
@@ -180,6 +219,9 @@ export function TimelineDay({
                     onDelete={onDelete}
                     selected={stop.id === selectedStopId}
                     onStopSelect={onStopSelect}
+                    weather={weatherByStopId?.[stop.id]}
+                    elevationMeters={elevationByStopId?.[stop.id]}
+                    distanceUnit={distanceUnit}
                   />
                 </Box>
               );

@@ -31,7 +31,7 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { AccommodationsSection, useAccommodations } from "@/features/accommodations";
@@ -42,11 +42,31 @@ import { DocumentsSection } from "@/features/documents";
 import { MemoriesSection } from "@/features/memories";
 import { useProfile } from "@/features/profile";
 import { ReadinessSection, useTripReadiness } from "@/features/readiness";
+import {
+  downsampleRoutePath,
+  ElevationProfileChart,
+  OverviewConditionsStrip,
+  PlacePhotoBanner,
+  PlacePhotoGalleryDialog,
+  PlacePhotoThumbnail,
+  selectCoverStopPlaceId,
+  useTripElevation,
+  useTripWeather,
+  WeatherMatrixCard,
+} from "@/features/routeIntelligence";
 import { TripSummarySection } from "@/features/summary";
 import { ItinerarySection, useCompleteTrip, useStartTrip, useTrip } from "@/features/trips";
 import { useTripStops } from "@/features/tripStops";
 import { BreadcrumbsBar } from "@/shared/components";
-import { Map, RouteSummary, useRoute } from "@/shared/maps";
+import {
+  computeDayRouteSummaries,
+  deriveDayNumber,
+  Map as RouteMap,
+  type MapElevationCursor,
+  type MapStopWeatherHint,
+  RouteSummary,
+  useRoute,
+} from "@/shared/maps";
 import { ErrorState } from "@/shared/ui";
 import { formatCurrency, formatDate } from "@/shared/utils";
 
@@ -71,6 +91,9 @@ export default function TripDetailsPage() {
   const { tripId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedStopId, setSelectedStopId] = useState<string | null>(null);
+  const [itineraryDayFilter, setItineraryDayFilter] = useState<number | null>(null);
+  const [elevationCursor, setElevationCursor] = useState<MapElevationCursor | null>(null);
+  const [galleryTarget, setGalleryTarget] = useState<{ placeId: string; title: string } | null>(null);
 
   const { data: trip, isLoading, isError, refetch } = useTrip(tripId ?? "");
   const { data: stops = [] } = useTripStops(tripId ?? "");
@@ -84,14 +107,94 @@ export default function TripDetailsPage() {
   const completeTripMutation = useCompleteTrip();
   const toggleItemMutation = useToggleChecklistItem(tripId ?? "");
 
-  const validStops = stops.filter(
-    (stop) =>
-      stop.latitude !== null &&
-      stop.longitude !== null &&
-      (stop.latitude !== 0 || stop.longitude !== 0)
+  const validStops = useMemo(
+    () =>
+      stops.filter(
+        (stop) =>
+          stop.latitude !== null &&
+          stop.longitude !== null &&
+          (stop.latitude !== 0 || stop.longitude !== 0)
+      ),
+    [stops]
   );
+  const mapStops = useMemo(
+    () =>
+      validStops.map((stop, idx) => ({
+        ...stop,
+        dayNumber: deriveDayNumber(stop.arrivalDate, trip?.startDate, idx),
+      })),
+    [validStops, trip?.startDate]
+  );
+  const distanceUnit: "Kilometers" | "Miles" =
+    profile?.distanceUnit === "Miles" ? "Miles" : "Kilometers";
+  const coverPlaceId = useMemo(() => selectCoverStopPlaceId(stops), [stops]);
   const { route } = useRoute(validStops);
   const routeDistanceKm = (route?.summary?.distanceMeters ?? 0) / 1000;
+
+  const weatherSignature = useMemo(
+    () => mapStops.map((s) => `${s.id}:${s.arrivalDate}:${s.latitude},${s.longitude}`).join("|"),
+    [mapStops]
+  );
+  const elevationInputPoints = useMemo(
+    () => downsampleRoutePath(route?.geometry?.path ?? [], mapStops, 96),
+    [route?.geometry?.path, mapStops]
+  );
+  const elevationSignature = useMemo(
+    () =>
+      `${mapStops.map((s) => s.id).join(",")}|${elevationInputPoints.length}|${
+        elevationInputPoints[0]?.latitude ?? 0
+      }|${elevationInputPoints[elevationInputPoints.length - 1]?.latitude ?? 0}`,
+    [mapStops, elevationInputPoints]
+  );
+
+  const { data: weatherData, isLoading: isLoadingWeather } = useTripWeather(
+    tripId ?? "",
+    weatherSignature,
+    mapStops.length > 0
+  );
+  const { data: elevationData, isLoading: isLoadingElevation } = useTripElevation(
+    tripId ?? "",
+    elevationInputPoints.length >= 2 ? elevationInputPoints : undefined,
+    elevationSignature,
+    mapStops.length >= 1
+  );
+
+  const dayByStopId = useMemo(
+    () => Object.fromEntries(mapStops.map((s) => [s.id, s.dayNumber ?? 1])),
+    [mapStops]
+  );
+  const daySummaries = useMemo(
+    () => computeDayRouteSummaries(mapStops, route?.legs ?? []),
+    [mapStops, route?.legs]
+  );
+  const weatherByStopId = useMemo<Record<string, MapStopWeatherHint>>(() => {
+    const record: Record<string, MapStopWeatherHint> = {};
+    for (const item of weatherData?.items ?? []) {
+      if (item.source === "Unavailable") continue;
+      record[item.stopId] = {
+        tempMinC: item.tempMinC,
+        tempMaxC: item.tempMaxC,
+        conditionLabel: item.conditionLabel,
+        weatherCode: item.weatherCode,
+        precipitationProbabilityPct: item.precipitationProbabilityPct,
+        hasHazard: item.hazards.length > 0,
+        source: item.source,
+        sunrise: item.sunrise,
+        sunset: item.sunset,
+        daylightMinutes: item.daylightMinutes,
+      };
+    }
+    return record;
+  }, [weatherData]);
+  const elevationByStopId = useMemo<Record<string, number>>(() => {
+    const record: Record<string, number> = {};
+    for (const pt of elevationData?.points ?? []) {
+      if (pt.stopId) {
+        record[pt.stopId] = pt.elevationMeters;
+      }
+    }
+    return record;
+  }, [elevationData]);
 
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
@@ -222,10 +325,12 @@ export default function TripDetailsPage() {
           </Button>
         </Stack>
 
-        {/* 2. Tactical Cockpit Header Bar */}
+        {/* 2. Tactical Cockpit Header Bar (with destination cover photo banner) */}
         <Paper
           className="neo-convex"
           sx={{
+            position: "relative",
+            overflow: "hidden",
             p: { xs: 2, sm: 2.8 },
             borderRadius: 2.5,
             bgcolor: "background.paper",
@@ -233,10 +338,26 @@ export default function TripDetailsPage() {
             borderColor: "divider",
           }}
         >
+          <PlacePhotoBanner
+            placeId={coverPlaceId}
+            alt={trip.name}
+            maxWidth={1000}
+            lazy={false}
+            onClick={
+              coverPlaceId
+                ? () => setGalleryTarget({ placeId: coverPlaceId, title: trip.name })
+                : undefined
+            }
+            scrim={
+              isDark
+                ? "linear-gradient(90deg, rgba(18, 20, 22, 0.92) 0%, rgba(18, 20, 22, 0.72) 55%, rgba(18, 20, 22, 0.85) 100%)"
+                : "linear-gradient(90deg, rgba(248, 250, 252, 0.94) 0%, rgba(248, 250, 252, 0.78) 55%, rgba(248, 250, 252, 0.90) 100%)"
+            }
+          />
           <Stack
             direction={{ xs: "column", md: "row" }}
             spacing={2}
-            sx={{ justifyContent: "space-between", alignItems: { xs: "flex-start", md: "center" } }}
+            sx={{ position: "relative", zIndex: 1, justifyContent: "space-between", alignItems: { xs: "flex-start", md: "center" } }}
           >
             {/* Title & Status */}
             <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -473,6 +594,15 @@ export default function TripDetailsPage() {
         {/* Tab 0: Authentic Stitch Overview Bento Grid */}
         {activeTab === "overview" && (
           <Stack spacing={2.5} role="tabpanel">
+            <OverviewConditionsStrip
+              weather={weatherData}
+              elevation={elevationData}
+              isLoadingWeather={isLoadingWeather}
+              isLoadingElevation={isLoadingElevation}
+              distanceUnit={distanceUnit}
+              onOpenItinerary={() => setSearchParams({ tab: "itinerary" })}
+            />
+
             {/* Top Row: Tactical Navigation Map + Route Timeline Side-by-Side */}
             <Grid container spacing={2.5}>
               {/* Left Column: Interactive Map Viewport with Telemetry HUD */}
@@ -526,7 +656,14 @@ export default function TripDetailsPage() {
                   </Stack>
 
                   <Box sx={{ flex: 1, position: "relative", minHeight: 0 }}>
-                    <Map stops={stops} selectedStopId={selectedStopId} onStopSelect={setSelectedStopId} />
+                    <RouteMap
+                      stops={mapStops}
+                      selectedStopId={selectedStopId}
+                      onStopSelect={setSelectedStopId}
+                      weatherByStopId={weatherByStopId}
+                      elevationByStopId={elevationByStopId}
+                      distanceUnit={distanceUnit}
+                    />
 
                     {/* Floating Glass Telemetry HUD */}
                     <Box
@@ -710,6 +847,37 @@ export default function TripDetailsPage() {
                                     </Box>
                                   )}
                                 </Typography>
+                                {(weatherByStopId[stop.id] || elevationByStopId[stop.id] !== undefined) && (
+                                  <Stack direction="row" spacing={0.75} sx={{ mt: 0.25, alignItems: "center", flexWrap: "wrap" }}>
+                                    {weatherByStopId[stop.id] && (
+                                      <Typography
+                                        className="font-mono"
+                                        sx={{
+                                          fontSize: "0.62rem",
+                                          fontWeight: 700,
+                                          color: weatherByStopId[stop.id].hasHazard ? "#f59e0b" : "#38bdf8",
+                                        }}
+                                      >
+                                        {weatherByStopId[stop.id].tempMinC !== null ? Math.round(weatherByStopId[stop.id].tempMinC!) : "—"}° /{" "}
+                                        {weatherByStopId[stop.id].tempMaxC !== null ? Math.round(weatherByStopId[stop.id].tempMaxC!) : "—"}°C
+                                      </Typography>
+                                    )}
+                                    {elevationByStopId[stop.id] !== undefined && (
+                                      <Typography
+                                        className="font-mono"
+                                        sx={{
+                                          fontSize: "0.62rem",
+                                          fontWeight: 700,
+                                          color: elevationByStopId[stop.id] >= 3000 ? "#f59e0b" : "text.secondary",
+                                        }}
+                                      >
+                                        {distanceUnit === "Miles"
+                                          ? `${Math.round(elevationByStopId[stop.id] * 3.28084).toLocaleString()} ft`
+                                          : `${Math.round(elevationByStopId[stop.id]).toLocaleString()} m`}
+                                      </Typography>
+                                    )}
+                                  </Stack>
+                                )}
                                 {stop.notes && (
                                   <Typography
                                     title={stop.notes}
@@ -727,6 +895,18 @@ export default function TripDetailsPage() {
                                   </Typography>
                                 )}
                               </Box>
+                              {stop.placeId && (
+                                <PlacePhotoThumbnail
+                                  placeId={stop.placeId}
+                                  alt={stop.name}
+                                  size={40}
+                                  borderRadius={1.25}
+                                  maxWidth={400}
+                                  onClick={() =>
+                                    setGalleryTarget({ placeId: stop.placeId!, title: stop.name })
+                                  }
+                                />
+                              )}
                             </Box>
                           );
                         })}
@@ -1136,21 +1316,67 @@ export default function TripDetailsPage() {
 
             {/* Side-by-Side Map & Itinerary List */}
             <Grid container spacing={2.5} sx={{ alignItems: "stretch" }}>
-              {/* Left Column: Tactical Map */}
-              <Grid size={{ xs: 12, lg: 6.5 }} sx={{ height: { xs: 420, lg: 680 } }}>
-                <Paper
-                  className="glass-panel neo-convex"
-                  sx={{
-                    height: "100%",
-                    borderRadius: 2.5,
-                    overflow: "hidden",
-                    border: "1px solid",
-                    borderColor: "divider",
-                    bgcolor: "background.paper",
-                  }}
-                >
-                  <Map stops={stops} selectedStopId={selectedStopId} onStopSelect={setSelectedStopId} />
-                </Paper>
+              {/* Left Column: Tactical Map + Elevation Profile */}
+              <Grid size={{ xs: 12, lg: 6.5 }}>
+                <Stack spacing={2}>
+                  <Paper
+                    className="glass-panel neo-convex"
+                    sx={{
+                      height: { xs: 420, lg: 500 },
+                      borderRadius: 2.5,
+                      overflow: "hidden",
+                      border: "1px solid",
+                      borderColor: "divider",
+                      bgcolor: "background.paper",
+                    }}
+                  >
+                    <RouteMap
+                      stops={mapStops}
+                      selectedStopId={selectedStopId}
+                      onStopSelect={setSelectedStopId}
+                      showControls
+                      showStopPopover
+                      dayFilter={itineraryDayFilter}
+                      onDayFilterChange={setItineraryDayFilter}
+                      weatherByStopId={weatherByStopId}
+                      elevationByStopId={elevationByStopId}
+                      elevationCursor={elevationCursor}
+                      distanceUnit={distanceUnit}
+                      renderStopPhoto={(stop) =>
+                        stop.placeId ? (
+                          <PlacePhotoThumbnail
+                            placeId={stop.placeId}
+                            alt={stop.name ?? "Stop"}
+                            size="100%"
+                            height={112}
+                            borderRadius={0}
+                            maxWidth={400}
+                            showAttribution
+                            lazy={false}
+                            onClick={() =>
+                              setGalleryTarget({
+                                placeId: stop.placeId!,
+                                title: stop.name ?? "Stop",
+                              })
+                            }
+                          />
+                        ) : null
+                      }
+                      onViewStopInTimeline={(id) => {
+                        setSelectedStopId(id);
+                        const el = document.getElementById(`timeline-stop-${id}`);
+                        el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                      }}
+                    />
+                  </Paper>
+
+                  <ElevationProfileChart
+                    elevation={elevationData}
+                    isLoading={isLoadingElevation}
+                    distanceUnit={distanceUnit}
+                    onHoverPoint={setElevationCursor}
+                  />
+                </Stack>
               </Grid>
 
               {/* Right Column: Waypoints List & Sequence */}
@@ -1162,9 +1388,24 @@ export default function TripDetailsPage() {
                   routeLegs={route?.legs}
                   tripStartDate={trip.startDate}
                   tripEndDate={trip.endDate}
+                  weatherByStopId={weatherByStopId}
+                  elevationByStopId={elevationByStopId}
+                  distanceUnit={distanceUnit}
                 />
               </Grid>
             </Grid>
+
+            {/* Full Route Weather Matrix */}
+            <WeatherMatrixCard
+              weather={weatherData}
+              isLoading={isLoadingWeather}
+              dayByStopId={dayByStopId}
+              daySummaries={daySummaries}
+              dayFilter={itineraryDayFilter}
+              distanceUnit={distanceUnit}
+              selectedStopId={selectedStopId}
+              onStopSelect={setSelectedStopId}
+            />
           </Stack>
         )}
 
@@ -1225,6 +1466,13 @@ export default function TripDetailsPage() {
           </Box>
         )}
       </Stack>
+
+      <PlacePhotoGalleryDialog
+        open={galleryTarget !== null}
+        placeId={galleryTarget?.placeId}
+        title={galleryTarget?.title ?? ""}
+        onClose={() => setGalleryTarget(null)}
+      />
     </Box>
   );
 }

@@ -30,6 +30,7 @@ import type { TripStop } from "@/features/tripStops/types/tripStop";
 import { TripStopCategory } from "@/features/tripStops/types/tripStopCategory";
 import ConfirmDialog from "@/shared/components/ConfirmDialog";
 import { useRoute } from "@/shared/maps";
+import type { MapStopWeatherHint } from "@/shared/maps/types/map";
 import type { RouteLeg } from "@/shared/maps/types/route";
 import EmptyState from "@/shared/ui/EmptyState";
 import ErrorState from "@/shared/ui/ErrorState";
@@ -42,6 +43,9 @@ type ItinerarySectionProps = {
   routeLegs?: RouteLeg[];
   tripStartDate?: string;
   tripEndDate?: string;
+  weatherByStopId?: Record<string, MapStopWeatherHint>;
+  elevationByStopId?: Record<string, number>;
+  distanceUnit?: "Kilometers" | "Miles";
 };
 
 export default function ItinerarySection({
@@ -51,6 +55,9 @@ export default function ItinerarySection({
   routeLegs: propsRouteLegs,
   tripStartDate,
   tripEndDate,
+  weatherByStopId,
+  elevationByStopId,
+  distanceUnit = "Kilometers",
 }: ItinerarySectionProps) {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isAccommodationDialogOpen, setIsAccommodationDialogOpen] = useState(false);
@@ -324,6 +331,9 @@ export default function ItinerarySection({
               routeLegs={routeLegs}
               selectedStopId={selectedStopId}
               onStopSelect={onStopSelect}
+              weatherByStopId={weatherByStopId}
+              elevationByStopId={elevationByStopId}
+              distanceUnit={distanceUnit}
             />
           )}
         </CardContent>
