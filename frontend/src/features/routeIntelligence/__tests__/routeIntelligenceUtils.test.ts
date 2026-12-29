@@ -39,28 +39,50 @@ describe("routeIntelligence utils", () => {
     expect(formatElevationValue(1000, "Miles")).toBe("3,281 ft");
   });
 
-  it("selects cover photo stop using Destination -> Attraction -> Checkpoint -> last PlaceId priority", () => {
+  it("skips origin and matching return-to-origin stops when selecting cover photo", () => {
+    // Round trip: Delhi -> Jaipur -> Delhi should show Jaipur, not Delhi
     expect(
       selectCoverStopPlaceId([
-        { placeId: "fuel-1", category: TripStopCategory.Fuel, displayOrder: 1 },
-        { placeId: "attr-1", category: TripStopCategory.Attraction, displayOrder: 2 },
-        { placeId: "dest-1", category: TripStopCategory.Destination, displayOrder: 3 },
+        { name: "New Delhi", placeId: "delhi-1", category: TripStopCategory.Destination, displayOrder: 1 },
+        { name: "Jaipur", placeId: "jaipur-1", category: TripStopCategory.Destination, displayOrder: 2 },
+        { name: "New Delhi", placeId: "delhi-1", category: TripStopCategory.Destination, displayOrder: 3 },
       ])
-    ).toBe("dest-1");
+    ).toBe("jaipur-1");
 
+    // Multi-stop expedition: Delhi -> Manali -> Leh -> Delhi should pick furthest Destination (Leh)
     expect(
       selectCoverStopPlaceId([
-        { placeId: "fuel-1", category: TripStopCategory.Fuel, displayOrder: 1 },
-        { placeId: "attr-1", category: TripStopCategory.Attraction, displayOrder: 2 },
+        { name: "Delhi", placeId: "delhi-1", category: TripStopCategory.Destination, displayOrder: 1 },
+        { name: "Manali", placeId: "manali-1", category: TripStopCategory.Destination, displayOrder: 2 },
+        { name: "Baralacha La", placeId: "pass-1", category: TripStopCategory.Checkpoint, displayOrder: 3 },
+        { name: "Leh", placeId: "leh-1", category: TripStopCategory.Destination, displayOrder: 4 },
+        { name: "Delhi", placeId: "delhi-2", category: TripStopCategory.Destination, displayOrder: 5 },
+      ])
+    ).toBe("leh-1");
+
+    // Falls back to Attraction when no non-origin Destination exists
+    expect(
+      selectCoverStopPlaceId([
+        { name: "Delhi", placeId: "delhi-1", category: TripStopCategory.Destination, displayOrder: 1 },
+        { name: "Rohtang Pass", placeId: "attr-1", category: TripStopCategory.Attraction, displayOrder: 2 },
+        { name: "Homestay", placeId: "hotel-1", category: TripStopCategory.Hotel, displayOrder: 3 },
       ])
     ).toBe("attr-1");
 
+    // Falls back to non-origin stop even if it's a Hotel
     expect(
       selectCoverStopPlaceId([
-        { placeId: "fuel-1", category: TripStopCategory.Fuel, displayOrder: 1 },
-        { placeId: "hotel-1", category: TripStopCategory.Hotel, displayOrder: 2 },
+        { name: "Delhi", placeId: "delhi-1", category: TripStopCategory.Destination, displayOrder: 1 },
+        { name: "Jaipur Hotel", placeId: "hotel-1", category: TripStopCategory.Hotel, displayOrder: 2 },
       ])
     ).toBe("hotel-1");
+
+    // Single-stop trip still uses that stop
+    expect(
+      selectCoverStopPlaceId([
+        { name: "Jaipur", placeId: "jaipur-1", category: TripStopCategory.Destination, displayOrder: 1 },
+      ])
+    ).toBe("jaipur-1");
 
     expect(
       selectCoverStopPlaceId([
