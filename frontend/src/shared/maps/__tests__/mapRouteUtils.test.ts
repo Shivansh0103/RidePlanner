@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeDayRouteSummaries,
   deriveDayNumber,
+  detectOverlappingSegments,
   formatShortDistance,
   formatShortDuration,
   getDayColor,
@@ -71,5 +72,31 @@ describe("mapRouteUtils", () => {
     expect(getDayColor(1)).toBe("#6366f1");
     expect(getDayColor(9)).toBe("#6366f1");
     expect(getStopCategoryStyle(2).label).toBe("Fuel");
+  });
+
+  it("detects overlapping outbound/return day corridors even with sparse shifted vertices", () => {
+    // Straight highway stretch with completely different vertex spacing on the return lane
+    const outbound = [
+      { lat: 28.6139, lng: 77.209 },
+      { lat: 26.9124, lng: 75.7873 },
+    ];
+    const sameDayNext = [
+      { lat: 26.9124, lng: 75.7873 },
+      { lat: 26.9855, lng: 75.8513 },
+    ];
+    const returnTrip = [
+      { lat: 26.915, lng: 75.79 },
+      { lat: 27.45, lng: 76.24 }, // midpoint far from outbound endpoints, right on the line!
+      { lat: 28.05, lng: 76.74 },
+      { lat: 28.61, lng: 77.205 },
+    ];
+
+    const flags = detectOverlappingSegments([
+      { dayNumber: 1, startStopId: "a", endStopId: "b", path: outbound },
+      { dayNumber: 1, startStopId: "b", endStopId: "c", path: sameDayNext },
+      { dayNumber: 2, startStopId: "c", endStopId: "a", path: returnTrip },
+    ]);
+
+    expect(flags).toEqual([false, false, true]);
   });
 });
