@@ -2,7 +2,7 @@
 
 [![Live Application](https://img.shields.io/badge/Live_App-ride--planner--sand.vercel.app-00df8f?style=for-the-badge&logo=vercel&logoColor=white)](https://ride-planner-sand.vercel.app/)
 [![API Status](https://img.shields.io/badge/Cloud_Run_API-Healthy-4285F4?style=for-the-badge&logo=googlecloud&logoColor=white)](https://rideplanner-api-73286917441.asia-southeast1.run.app/health)
-[![Version](https://img.shields.io/badge/Version-v0.15.0-blue?style=for-the-badge)](#current-status)
+[![Version](https://img.shields.io/badge/Version-v0.16.0-blue?style=for-the-badge)](#current-status)
 [![Automated Tests](https://img.shields.io/badge/Tests-444+_Passed-brightgreen?style=for-the-badge)](#running-the-platform)
 
 > 🌐 **Live Web Application:** [https://ride-planner-sand.vercel.app/](https://ride-planner-sand.vercel.app/)  
@@ -106,7 +106,8 @@ Different journey types may unlock specialized planning tools while maintaining 
 * ✅ Zero-downtime canary traffic migration & automated jq-based health check smoke tests (`/health` & `/ready`)
 * ✅ Persistent ASP.NET Core Data Protection in PostgreSQL & Forwarded Headers proxy awareness
 * ✅ AI Expedition Copilot & natural-language trip drafting with authoritative Places/Fuel verification (Sprint 15)
-* ⏳ Route intelligence: weather matrix & elevation profiles (Sprint 16)
+* ✅ Route intelligence & visual immersion: Open-Meteo weather matrix, elevation profiles, rich map & Google Places photo gallery (Sprint 16)
+* ⏳ UX simplification, tab consolidation & visual calm (Sprint 16.5)
 * ⏳ 1-click GPX/KML export & turn-by-turn navigation handoff (Sprint 17)
 * ⏳ Offline expedition mode & PWA download (Sprint 18)
 * ⏳ Shared expeditions, roles & resource permissions (Sprint 19)
@@ -117,9 +118,10 @@ Different journey types may unlock specialized planning tools while maintaining 
 
 ## Current Status
 
-Ride Planner is currently at **v0.15.0** (*AI Expedition Copilot & Structured Expedition Generation*, implemented on `sprint_15`).
+Ride Planner is currently at **v0.16.0** (*Route Intelligence & Visual Immersion*, implemented on `sprint_16`).
 
 Completed milestones include:
+* **Route Intelligence & Visual Immersion (Sprint 16)**: Keyless Open-Meteo Weather Matrix (`GET /api/trips/{tripId}/weather` with Forecast ≤15 days, leap-day-safe Archive **`Typical Conditions`** >15 days, daylight riding windows, sunset-margin warnings, and deterministic hazard badges); road-sampled Elevation Profile (`POST /api/trips/{tripId}/elevation` using Copernicus DEM `GLO-90` over ≤100 downsampled `routeService.ts` points with `>3,000 m`/`>4,000 m` AMS caution bands and live SVG-to-map hover cursor sync); rich interactive map overhaul (category-styled markers, day-colored route legs, `All Days / Day N · distance · time` filter chips, `Map / Terrain / Satellite` switcher, floating `StopInfoPopover`); and ephemeral ownership-scoped Google Places photo proxy (`GET /api/places/{placeId}/photos` & `/photo`, isolated 50 MB cache, `PlacePhoto` rate limit, zero DB image storage, smart destination cover selection, ultra-subtle attribution, and lazy on-click multi-photo `PlacePhotoGalleryDialog`). Zero DB migrations or new prod secrets required.
 * **AI Expedition Copilot (Sprint 15)**: Natural-language expedition drafting (`POST /api/copilot/drafts/generate`, `/refine`, `/approve`) plus persistent, trip-aware advisory chat & explicit edit approval (`POST /api/copilot/discuss`, `POST /api/copilot/trips/{tripId}/apply-edits` via `/copilot` and `<GlobalCopilotDrawer />` in `MainLayout`) powered by an optional, provider-agnostic Gemini Interactions API abstraction (`IExpeditionDraftGenerator` & `IExpeditionPlanAdvisor` with automatic `503`/`429` model rotation and `GeminiModelCooldownTracker` circuit breaker) paired with server-side authoritative Google Places API (New) resolution, Routes API distance + deterministic fuel computation (`PendingRoute` safe fallback), per-item partial approval checkboxes, full update/remove/accommodation edit coverage, post-edit route refresh prompt & Budget **Refresh Fuel (Resync)** button, client-held ephemeral drafts & scoped chat history with `sessionStorage` recovery, approval-time Places verification, race-safe idempotent trip persistence (`Trip.ApprovalIdempotencyKey`), per-user rate limiting, RFC 7807 `422`/`429`/`503`/`504` mappings, and manual-first fallback to `/trips/new`.
 * **Product Features (Sprints 1–9)**: Trip Lifecycle Management, Google Places Autocomplete, Route Visualization, Itinerary Management, Budget Planning & Smart Fuel Calculator, Actual Expense Log & Budget vs Actual Analysis, Preparation Checklists, Overview Command Center Dashboard, Accommodation & Stay Planning, Travel Documents, Emergency Contacts, Derived Trip Readiness Score, Printable Trip Summary Report, and Trip Memories.
 * **Backend Architecture Hardening (Sprint 10)**: MediatR & CQRS Standardization with `ISender`, Application-level `IUnitOfWork` and Transaction Boundaries, Read-Model Projections with `AsNoTracking`, Domain-Driven Design boundary refinement (`Trip.SynchronizeLifecycle`, `TripStopReconciler`), RFC 7807 `ProblemDetails` and `FluentValidation` MediatR pipeline, Explicit EF Core configurations & Foreign Key Indexing, Centralized `IAuditableEntity` timestamps in `DbContext`, Configuration-Driven CORS, and a multi-tier Testing Architecture (`Domain.Tests`, `Application.Tests`, `Api.IntegrationTests`).

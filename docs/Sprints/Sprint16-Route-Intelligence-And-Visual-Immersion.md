@@ -1,6 +1,6 @@
 # Sprint 16 — Route Intelligence & Visual Immersion
 
-**Status:** In Progress  
+**Status:** Complete  
 **Sprint:** 16  
 **Version Target:** v0.16.0  
 **Theme:** Open-Meteo Weather Matrix (Forecast + Typical Conditions Archive), Road-Sampled Elevation Profiles, Rich Interactive Map Overhaul, and Google Places Photos for Visual Trip Cards  
@@ -282,3 +282,14 @@ Following `ADR-0027`, standalone ADR files have been added under [docs/ADRs/](..
 4. **Place Photos** appear cleanly on `TripCard` (via smart cover priority `Destination → Attraction → Checkpoint → last stop with PlaceId`), `TripDetailsPage` hero, `TripStopCard`, and `StopInfoPopover` via the ownership-scoped backend proxy (fetched via Bearer-authenticated `blob` → `ObjectURL` with cleanup), lazy loading, `X-Photo-Attribution` display, zero DB image persistence, graceful gradient fallbacks, and GCP quota caps configured.
 5. **Resilience & Non-Regression:** Missing/failing Open-Meteo or Google photo calls degrade gracefully without breaking the cockpit; all backend tests, frontend Vitest tests, ESLint, and Release builds pass.
 6. **Documentation:** ADRs `0028`–`0029`, `ChangeLog.md`, `Readme.md`, and `Future-Sprints-Roadmap.md` updated on completion.
+
+---
+
+## 10. Closeout Notes & Follow-Up (`Sprint 16.5`)
+
+- **Delivered & Verified:**
+  - Backend: `RidePlanner.Application.Tests` **97/97 passed**, `OpenMeteoServicesTests` **4/4 passed**, `GooglePlacePhotoServiceTests` **5/5 passed** (`-c Release`). Zero DB migrations or new Cloud Run/Vercel env vars required.
+  - Frontend: ESLint **0 errors** across all Sprint 16 files, Vitest `routeIntelligence` (**3/3 files · 6/6 passed**) and `mapRouteUtils` (**4/4 passed**), full `tsc -b && vite build` clean.
+  - Standalone ADRs: [0028](../ADRs/0028-open-meteo-weather-and-elevation-providers.md) & [0029](../ADRs/0029-ephemeral-ownership-scoped-google-places-photo-proxy.md).
+- **Post-Sprint Reflection → Sprint 16.5 (Next Active):**
+  - After live review of the feature-rich cockpit, consolidating the 10 flat trip tabs into 5–6 calmer groups, reducing duplicate telemetry surfaces via progressive disclosure, humanizing "sci-fi cockpit" labels, and reserving colored pills for alerts/actions is queued as **Sprint 16.5 — UX Simplification & Visual Calm**.

@@ -4,6 +4,24 @@ All notable changes to Ride Planner will be documented in this file.
 
 The project follows an incremental sprint-based development approach.
 
+# [v0.16.0] - Sprint 16 Complete
+
+Release Date: December 2026
+
+## Overview
+
+Sprint 16 delivers **Route Intelligence & Visual Immersion**, enriching RidePlanner with keyless Open-Meteo weather forecasts and historical climate context, road-sampled elevation profiles synced live to the map, a full interactive map overhaul, and ephemeral Google Places photography (including a multi-photo gallery modal) with zero database migrations and zero new production secrets.
+
+### Key Highlights Delivered:
+1. **Route Weather Matrix (`IWeatherService` / `OpenMeteoWeatherService`):** Added `GET /api/trips/{tripId}/weather` with automatic Forecast (≤15 days ahead) vs. leap-day-safe prior-year Archive **`Typical Conditions`** routing (>15 days out, omitting `precipitation_probability_max` for ERA5 compatibility) and Historical past-trip lookups. Added deterministic `WeatherHazardClassifier` (`Freezing`, `HeavyRain`, `HighWind`, `SnowOrFog`), WMO condition labels, `sunrise`/`sunset` daylight riding windows, and `>= 75%` sunset-margin warnings.
+2. **Road-Sampled Elevation Profile (`IElevationService` / `OpenMeteoElevationService`):** Added `POST /api/trips/{tripId}/elevation` sampling up to 100 points from the existing client `routeService.ts` driving polyline (`downsampleRoutePath`), computing total ascent/descent, peak pass, segment grades, and high-altitude AMS bands (`>3,000 m` Moderate, `>4,000 m` Extreme) via `ElevationProfileCalculator`. Built a custom responsive SVG `ElevationProfileChart` with live hover crosshair synced to a pulsing cursor marker on the Google Map.
+3. **Rich Interactive Map Overhaul:** Extended `MapStop` with category, day, and weather metadata; upgraded `StopMarker` with category icons/colors, Start/Finish flags, sequence badges, and selected halos; added day-colored polyline legs (`sliceRouteByLegs`) with scrollable `All Days / Day N · distance · time` filter chips, `Map / Terrain / Satellite` switcher (`MapControlsOverlay`), day-aware camera fitting, and floating `StopInfoPopover` cards.
+4. **Ephemeral Ownership-Scoped Google Places Photo Proxy & Gallery (`IPlacePhotoService` / `GooglePlacePhotoService`):** Added `GET /api/places/{placeId}/photos` (metadata list, landscape-first, capped at 6 photos per place) and `GET /api/places/{placeId}/photo?maxWidth=400|640|1000&index=N` with strict trip-owner validation (`404` for non-owned `PlaceId`s, `204` when unavailable), isolated 50 MB size-bounded `PlacePhotoCache`, `PlacePhoto` user-scoped rate limit (`60/min`), URI-encoded `X-Photo-Attribution` headers (CORS-exposed), and ultra-subtle corner attribution text. Built `usePlacePhoto` (StrictMode-safe per-consumer `ObjectURL` lifecycle), `PlacePhotoBanner`, `PlacePhotoThumbnail` (`IntersectionObserver`-safe shimmer until resolved), and `PlacePhotoGalleryDialog` (keyboard `←`/`→`, lazy per-slide loading).
+5. **Visual Cards, Itinerary Summaries & Smart Cover Selection:** Integrated `PlacePhotoBanner` on `TripCard`, `HomePage` Featured Spotlight, and `TripDetailsPage` hero header using `selectCoverStopPlaceId` (skipping the departure origin — and final stop on 3+ stop trips — so round trips showcase destinations like Jaipur or Leh). Integrated compact weather, elevation, daylight, and lazy photo thumbnails across `TripStopCard`, `TimelineDay` (day-color badge + daylight chip), `TripStopsListView`, `TripStopsTimelineView`, and Overview Route Timeline.
+6. **Architecture Decision Records:** Extracted standalone ADRs [0028](../ADRs/0028-open-meteo-weather-and-elevation-providers.md) (Open-Meteo weather & elevation abstractions) and [0029](../ADRs/0029-ephemeral-ownership-scoped-google-places-photo-proxy.md) (ephemeral ownership-scoped Google Places photo proxy).
+
+---
+
 # [v0.15.0] - Sprint 15 Complete
 
 Release Date: December 2026

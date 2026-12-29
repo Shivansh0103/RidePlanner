@@ -31,7 +31,7 @@ Ride Planner is expected to evolve through the following milestones.
 
 ### Current Project Status
 
-**Version:** v0.15.0 (AI Expedition Copilot & Structured Expedition Generation)
+**Version:** v0.16.0 (Route Intelligence & Visual Immersion)
 
 ### Completed Sprints (Sprints 0 – 14.5)
 
@@ -52,6 +52,7 @@ Ride Planner is expected to evolve through the following milestones.
 - ✅ **Sprint 14** – Production Readiness & First Cloud Deployment (Vercel React frontend, Google Cloud Run containerized .NET 10 API, Neon managed PostgreSQL, GitHub Actions WIF OIDC CI/CD, 0% canary deploy with jq health smoke tests, persistent Data Protection, forwarded headers)
 - ✅ **Sprint 14.5** – Production Polish, Public Landing, Theme System & OAuth Hardening (Public unauthenticated landing page, Obsidian Light/System theme system, Google OAuth reverse-proxy stabilization, Gmail SMTP production transactional email, Neon connection retries, selective CI/CD path-filtering)
 - ✅ **Sprint 15** – AI Expedition Copilot & Structured Expedition Generation (Natural-language expedition drafting via Gemini Interactions API with failover & circuit breaker, authoritative server-side Google Places & Routes resolution, deterministic fuel separation, global trip-aware advisory chat & approval-gated edits, race-safe idempotency)
+- ✅ **Sprint 16** – Route Intelligence & Visual Immersion (Open-Meteo weather matrix with forecast + Typical Conditions archive & daylight windows, road-sampled SVG elevation profile with AMS zones & live map hover sync, category markers + day-colored legs + Terrain/Satellite map toggle + stop popovers, ephemeral ownership-scoped Google Places photo proxy & multi-photo gallery, smart destination covers)
 
 ### Current Roadmap & Future Sprints (Sprints 15 – 23+)
 
@@ -63,7 +64,8 @@ For full execution details, see the dedicated [Future Sprints Roadmap](file:///d
   - Sprint 14.5 — Production Polish, Public Landing, Themes & OAuth Hardening `[COMPLETED]`
 - 🤖 **Phase 2: AI Expedition Copilot & Route Intelligence** `[IN PROGRESS]`
   - Sprint 15 — AI Expedition Copilot & Structured Expedition Generation `[COMPLETED]`
-  - Sprint 16 — Route Intelligence & Visual Immersion (Weather Matrix, Elevation Profile, Rich Map & Place Photos) `[NEXT ACTIVE]`
+  - Sprint 16 — Route Intelligence & Visual Immersion (Weather Matrix, Elevation Profile, Rich Map & Place Photos) `[COMPLETED]`
+  - Sprint 16.5 — UX Simplification, Tab Consolidation & Visual Calm `[NEXT ACTIVE]`
 - 🧭 **Phase 3: Field Navigation & Off-Grid Expeditions**
   - Sprint 17 — GPX/KML Export & 1-Click Navigation Handoff
   - Sprint 18 — Offline Expedition Mode ("Download for Offline Use")
