@@ -12,6 +12,11 @@ public interface ITripStopRepository
         Guid id,
         CancellationToken cancellationToken = default);
 
+    Task<bool> ExistsForOwnerByPlaceIdAsync(
+        string placeId,
+        Guid ownerUserId,
+        CancellationToken cancellationToken = default);
+
     void Add(TripStop tripStop);
 
     void Remove(TripStop tripStop);
