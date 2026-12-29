@@ -1,7 +1,12 @@
 export * from "./api/routeIntelligenceApi";
 export { default as ElevationProfileChart } from "./components/ElevationProfileChart";
 export { default as OverviewConditionsStrip } from "./components/OverviewConditionsStrip";
+export { default as PlacePhotoBanner } from "./components/PlacePhotoBanner";
+export { default as PlacePhotoGalleryDialog } from "./components/PlacePhotoGalleryDialog";
+export { default as PlacePhotoThumbnail } from "./components/PlacePhotoThumbnail";
 export { default as WeatherMatrixCard } from "./components/WeatherMatrixCard";
+export * from "./hooks/useInViewport";
+export * from "./hooks/usePlacePhoto";
 export * from "./hooks/useTripElevation";
 export * from "./hooks/useTripWeather";
 export * from "./types/routeIntelligence";
