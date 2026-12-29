@@ -23,6 +23,9 @@ export interface MapStopWeatherHint {
   precipitationProbabilityPct: number | null;
   hasHazard?: boolean;
   source?: string;
+  sunrise?: string | null;
+  sunset?: string | null;
+  daylightMinutes?: number | null;
 }
 
 export interface MapElevationCursor {

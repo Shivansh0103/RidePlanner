@@ -82,27 +82,29 @@ export default function StopInfoPopover({
       }}
     >
       {photoSlot && (
-        <Box sx={{ position: "relative", height: 112, width: "100%", overflow: "hidden" }}>
+        <Box sx={{ position: "relative", maxHeight: 116, width: "100%", overflow: "hidden" }}>
           {photoSlot}
-          <IconButton
-            size="small"
-            aria-label="Close stop details"
-            onClick={onClose}
-            sx={{
-              position: "absolute",
-              top: 6,
-              right: 6,
-              bgcolor: "rgba(15,23,42,0.65)",
-              color: "#ffffff",
-              "&:hover": { bgcolor: "rgba(15,23,42,0.88)" },
-            }}
-          >
-            <CloseIcon sx={{ fontSize: 16 }} />
-          </IconButton>
         </Box>
       )}
 
-      <Box sx={{ p: 1.5 }}>
+      <IconButton
+        size="small"
+        aria-label="Close stop details"
+        onClick={onClose}
+        sx={{
+          position: "absolute",
+          top: 6,
+          right: 6,
+          zIndex: 4,
+          bgcolor: isDark ? "rgba(15,23,42,0.72)" : "rgba(255,255,255,0.88)",
+          color: isDark ? "#ffffff" : "#0f172a",
+          "&:hover": { bgcolor: isDark ? "rgba(15,23,42,0.9)" : "#ffffff" },
+        }}
+      >
+        <CloseIcon sx={{ fontSize: 16 }} />
+      </IconButton>
+
+      <Box sx={{ p: 1.5, pr: photoSlot ? 1.5 : 4.5 }}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", justifyContent: "space-between", mb: 0.75 }}>
           <Stack direction="row" spacing={0.6} sx={{ alignItems: "center", flexWrap: "wrap" }}>
             <Chip
@@ -132,12 +134,6 @@ export default function StopInfoPopover({
               />
             )}
           </Stack>
-
-          {!photoSlot && (
-            <IconButton size="small" aria-label="Close stop details" onClick={onClose}>
-              <CloseIcon sx={{ fontSize: 16 }} />
-            </IconButton>
-          )}
         </Stack>
 
         <Typography variant="subtitle2" sx={{ fontWeight: 800, lineHeight: 1.25 }}>
