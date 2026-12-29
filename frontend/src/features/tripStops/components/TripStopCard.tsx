@@ -5,6 +5,8 @@ import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import EditIcon from "@mui/icons-material/Edit";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import NotesIcon from "@mui/icons-material/Notes";
+import TerrainIcon from "@mui/icons-material/Terrain";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import WbSunnyIcon from "@mui/icons-material/WbSunny";
 import {
   Box,
@@ -21,6 +23,8 @@ import {
 } from "@mui/material";
 import { forwardRef, useState } from "react";
 
+import { PlacePhotoGalleryDialog, PlacePhotoThumbnail } from "@/features/routeIntelligence";
+import type { MapStopWeatherHint } from "@/shared/maps/types/map";
 import { formatDate } from "@/shared/utils/date";
 
 import type { TripStop } from "../types/tripStop";
@@ -35,11 +39,28 @@ type TripStopCardProps = {
   dragHandleProps?: Record<string, unknown>;
   selected?: boolean;
   onStopSelect?: (stopId: string) => void;
+  weather?: MapStopWeatherHint;
+  elevationMeters?: number | null;
+  distanceUnit?: "Kilometers" | "Miles";
 };
 
 const TripStopCard = forwardRef<HTMLDivElement, TripStopCardProps>(
-  ({ stop, onEdit, onDelete, dragHandleProps, selected = false, onStopSelect }, ref) => {
+  (
+    {
+      stop,
+      onEdit,
+      onDelete,
+      dragHandleProps,
+      selected = false,
+      onStopSelect,
+      weather,
+      elevationMeters,
+      distanceUnit = "Kilometers",
+    },
+    ref
+  ) => {
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+    const [galleryOpen, setGalleryOpen] = useState(false);
 
     const open = Boolean(anchorEl);
     const menuId = `stop-menu-${stop.id}`;
@@ -184,26 +205,39 @@ const TripStopCard = forwardRef<HTMLDivElement, TripStopCardProps>(
               </IconButton>
             </Stack>
 
-            {/* Stop Title & Location */}
-            <Box>
-              <Typography
-                variant="subtitle1"
-                sx={{
-                  fontFamily: '"Outfit", sans-serif',
-                  fontWeight: 800,
-                  color: "text.primary",
-                  lineHeight: 1.25,
-                }}
-              >
-                {stop.name}
-              </Typography>
-
-              {stop.formattedAddress && (
-                <Typography variant="caption" sx={{ color: "text.secondary", mt: 0.3, display: "block" }}>
-                  {stop.formattedAddress}
+            {/* Stop Title, Location & Lazy Photo Thumbnail */}
+            <Stack direction="row" spacing={1.25} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
+              <Box sx={{ minWidth: 0, flex: 1 }}>
+                <Typography
+                  variant="subtitle1"
+                  sx={{
+                    fontFamily: '"Outfit", sans-serif',
+                    fontWeight: 800,
+                    color: "text.primary",
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {stop.name}
                 </Typography>
+
+                {stop.formattedAddress && (
+                  <Typography variant="caption" sx={{ color: "text.secondary", mt: 0.3, display: "block" }}>
+                    {stop.formattedAddress}
+                  </Typography>
+                )}
+              </Box>
+
+              {stop.placeId && (
+                <PlacePhotoThumbnail
+                  placeId={stop.placeId}
+                  alt={stop.name}
+                  size={52}
+                  borderRadius={1.75}
+                  maxWidth={400}
+                  onClick={() => setGalleryOpen(true)}
+                />
               )}
-            </Box>
+            </Stack>
 
             {/* Arrival & Departure Times Bar */}
             <Box
@@ -238,6 +272,56 @@ const TripStopCard = forwardRef<HTMLDivElement, TripStopCardProps>(
                 </Stack>
               )}
             </Box>
+
+            {/* Compact Route Intelligence Summary Pills */}
+            {(weather || (elevationMeters !== null && elevationMeters !== undefined)) && (
+              <Stack direction="row" spacing={0.6} sx={{ flexWrap: "wrap", rowGap: 0.5, alignItems: "center" }}>
+                {weather && (weather.tempMinC !== null || weather.tempMaxC !== null) && (
+                  <Chip
+                    size="small"
+                    icon={
+                      weather.hasHazard ? (
+                        <WarningAmberIcon sx={{ fontSize: "0.78rem !important" }} />
+                      ) : (
+                        <WbSunnyIcon sx={{ fontSize: "0.78rem !important" }} />
+                      )
+                    }
+                    label={`${weather.tempMinC !== null ? Math.round(weather.tempMinC) : "—"}° / ${weather.tempMaxC !== null ? Math.round(weather.tempMaxC) : "—"}°C${weather.conditionLabel ? ` · ${weather.conditionLabel}` : ""}`}
+                    sx={{
+                      height: 20,
+                      fontSize: "0.64rem",
+                      fontWeight: 700,
+                      fontFamily: '"JetBrains Mono", monospace',
+                      bgcolor: weather.hasHazard ? "rgba(245,158,11,0.16)" : "rgba(56,189,248,0.12)",
+                      color: weather.hasHazard ? "#f59e0b" : "#38bdf8",
+                      border: "1px solid",
+                      borderColor: weather.hasHazard ? "rgba(245,158,11,0.35)" : "rgba(56,189,248,0.28)",
+                    }}
+                  />
+                )}
+                {elevationMeters !== null && elevationMeters !== undefined && (
+                  <Chip
+                    size="small"
+                    icon={<TerrainIcon sx={{ fontSize: "0.78rem !important" }} />}
+                    label={
+                      distanceUnit === "Miles"
+                        ? `${Math.round(elevationMeters * 3.28084).toLocaleString()} ft`
+                        : `${Math.round(elevationMeters).toLocaleString()} m`
+                    }
+                    sx={{
+                      height: 20,
+                      fontSize: "0.64rem",
+                      fontWeight: 700,
+                      fontFamily: '"JetBrains Mono", monospace',
+                      bgcolor: elevationMeters >= 3000 ? "rgba(245,158,11,0.14)" : "action.hover",
+                      color: elevationMeters >= 3000 ? "#f59e0b" : "text.secondary",
+                      border: "1px solid",
+                      borderColor: elevationMeters >= 3000 ? "rgba(245,158,11,0.35)" : "divider",
+                    }}
+                  />
+                )}
+              </Stack>
+            )}
 
             {/* Notes */}
             {stop.notes && (
@@ -313,6 +397,15 @@ const TripStopCard = forwardRef<HTMLDivElement, TripStopCardProps>(
             <ListItemText>Delete Waypoint</ListItemText>
           </MenuItem>
         </Menu>
+
+        {stop.placeId && (
+          <PlacePhotoGalleryDialog
+            open={galleryOpen}
+            placeId={stop.placeId}
+            title={stop.name}
+            onClose={() => setGalleryOpen(false)}
+          />
+        )}
       </Card>
     );
   }

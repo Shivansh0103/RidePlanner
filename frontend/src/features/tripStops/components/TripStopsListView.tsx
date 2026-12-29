@@ -17,6 +17,7 @@ import {
 import { Box, Stack } from "@mui/material";
 import { useState } from "react";
 
+import type { MapStopWeatherHint } from "@/shared/maps/types/map";
 import type { RouteLeg } from "@/shared/maps/types/route";
 
 import { useScrollToSelection } from "../hooks/useScrollToSelection";
@@ -33,6 +34,10 @@ type TripStopListProps = {
 
   selectedStopId?: string | null;
   onStopSelect?: (stopId: string) => void;
+
+  weatherByStopId?: Record<string, MapStopWeatherHint>;
+  elevationByStopId?: Record<string, number>;
+  distanceUnit?: "Kilometers" | "Miles";
 };
 
 export default function TripStopsListView({
@@ -43,6 +48,9 @@ export default function TripStopsListView({
   routeLegs = [],
   selectedStopId,
   onStopSelect,
+  weatherByStopId,
+  elevationByStopId,
+  distanceUnit = "Kilometers",
 }: TripStopListProps) {
   const [prevStops, setPrevStops] = useState<TripStop[]>(initialStops);
   const [items, setItems] = useState<TripStop[]>(initialStops);
@@ -120,6 +128,9 @@ export default function TripStopsListView({
                   selected={selectedStopId === stop.id}
                   onStopSelect={onStopSelect}
                   registerRef={registerRef}
+                  weather={weatherByStopId?.[stop.id]}
+                  elevationMeters={elevationByStopId?.[stop.id]}
+                  distanceUnit={distanceUnit}
                 />
               </Box>
             );
