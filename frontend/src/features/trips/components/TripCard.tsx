@@ -23,6 +23,12 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useThemeMode } from "@/app/theme/ThemeContext";
+import {
+  PlacePhotoBanner,
+  selectCoverStopPlaceId,
+  useInViewport,
+} from "@/features/routeIntelligence";
+import { useTripStops } from "@/features/tripStops/hooks/useTripStops";
 import { formatDate } from "@/shared/utils";
 
 import type { Trip } from "../types/trip";
@@ -38,6 +44,9 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
   const navigate = useNavigate();
   const { resolvedTheme } = useThemeMode();
   const isDark = resolvedTheme === "dark";
+  const { ref: cardRef, hasEntered } = useInViewport();
+  const { data: cardStops = [] } = useTripStops(trip.id, hasEntered);
+  const coverPlaceId = selectCoverStopPlaceId(cardStops);
 
   const open = Boolean(anchorEl);
   const menuId = `trip-menu-${trip.id}`;
@@ -135,8 +144,9 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
         },
       }}
     >
-      {/* Cinematic Topographical Contour Header */}
+      {/* Cinematic Topographical Contour Header (with lazy Google Places cover photo) */}
       <Box
+        ref={cardRef}
         sx={{
           position: "relative",
           height: 160,
@@ -146,6 +156,13 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
           backgroundImage: statusStyle.gradient,
         }}
       >
+        <PlacePhotoBanner
+          placeId={coverPlaceId}
+          alt={trip.name}
+          maxWidth={640}
+          lazy={false}
+          scrim="linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.68) 100%)"
+        />
         {/* Subtle Decorative SVG Topo Contour Lines */}
         <Box
           component="svg"
