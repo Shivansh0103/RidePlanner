@@ -2,6 +2,7 @@ using RidePlanner.Application.Abstractions.Identity;
 using RidePlanner.Application.Abstractions.Persistence;
 using RidePlanner.Application.Abstractions.RouteIntelligence;
 using RidePlanner.Application.Features.RouteIntelligence.DTOs;
+using RidePlanner.Application.Features.RouteIntelligence.Queries.GetPlacePhoto;
 using RidePlanner.Application.Features.RouteIntelligence.Queries.GetTripElevation;
 using RidePlanner.Application.Features.RouteIntelligence.Queries.GetTripWeather;
 using RidePlanner.Application.Features.RouteIntelligence.Services;
@@ -29,14 +30,30 @@ public class RouteIntelligenceTests
         public Task<Trip?> GetWithBudgetAsync(Guid id, Guid ownerUserId, CancellationToken ct = default) => throw new NotImplementedException();
     }
 
-    private sealed class FakeTripStopRepository(IReadOnlyList<TripStop> stops) : ITripStopRepository
+    private sealed class FakeTripStopRepository(IReadOnlyList<TripStop> stops, bool ownsPlaceId = false) : ITripStopRepository
     {
         public void Add(TripStop tripStop) => throw new NotImplementedException();
         public Task<TripStop?> GetByIdAsync(Guid id, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> ExistsForOwnerByPlaceIdAsync(string placeId, Guid ownerUserId, CancellationToken ct = default) =>
+            Task.FromResult(ownsPlaceId && stops.Any(s => s.PlaceId == placeId));
         public Task<IReadOnlyList<TripStop>> GetByTripIdAsync(Guid tripId, CancellationToken ct = default) =>
             Task.FromResult(stops);
         public void Remove(TripStop tripStop) => throw new NotImplementedException();
         public Task ReorderAsync(Guid tripId, IReadOnlyList<Guid> orderedStopIds, CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    private sealed class FakePlacePhotoService(PlacePhotoMetadata? meta, PlacePhotoContent? content) : IPlacePhotoService
+    {
+        public bool MetadataCalled { get; private set; }
+
+        public Task<PlacePhotoMetadata?> GetPrimaryPhotoMetadataAsync(string placeId, CancellationToken ct = default)
+        {
+            MetadataCalled = true;
+            return Task.FromResult(meta);
+        }
+
+        public Task<PlacePhotoContent?> GetPhotoMediaAsync(PlacePhotoMetadata metadata, int maxWidthPx, CancellationToken ct = default) =>
+            Task.FromResult(content);
     }
 
     private sealed class FakeWeatherService(WeatherMatrixResult result) : IWeatherService
@@ -223,5 +240,54 @@ public class RouteIntelligenceTests
         Assert.True(result.IsAvailable);
         Assert.Equal(2, elevationService.LastPoints.Count);
         Assert.Equal(510, result.TotalAscentMeters);
+    }
+
+    [Theory]
+    [InlineData(300, false)]
+    [InlineData(400, true)]
+    [InlineData(640, true)]
+    [InlineData(1000, true)]
+    [InlineData(1200, false)]
+    public void GetPlacePhotoQueryValidator_EnforcesWidthAllowlist(int width, bool expectedValid)
+    {
+        var validator = new GetPlacePhotoQueryValidator();
+        var result = validator.Validate(new GetPlacePhotoQuery("ChIJleh_123", width));
+        Assert.Equal(expectedValid, result.IsValid);
+    }
+
+    [Fact]
+    public async Task GetPlacePhotoQueryHandler_BlocksNonOwnedPlaceIdWithoutCallingGoogle()
+    {
+        var photoService = new FakePlacePhotoService(null, null);
+        var handler = new GetPlacePhotoQueryHandler(
+            new FakeTripStopRepository([], ownsPlaceId: false),
+            photoService,
+            new FakeCurrentUserService(Guid.NewGuid()));
+
+        var result = await handler.Handle(new GetPlacePhotoQuery("ChIJother", 640));
+
+        Assert.Equal(PlacePhotoOutcomeStatus.NotOwned, result.Status);
+        Assert.False(photoService.MetadataCalled);
+    }
+
+    [Fact]
+    public async Task GetPlacePhotoQueryHandler_ReturnsFoundForOwnedPlaceId()
+    {
+        var ownerId = Guid.NewGuid();
+        var trip = Trip.Create(ownerId, "Leh", "Test", new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 2));
+        var stop = TripStop.Create(trip.Id, "Leh", "ChIJleh", "Leh", 34.15, 77.57, TripStopCategory.Destination, new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 2), null, 1);
+        var meta = new PlacePhotoMetadata("places/ChIJleh/photos/abc", "Rider A", "https://maps.google.com", 1200, 800);
+        var content = new PlacePhotoContent([1, 2, 3], "image/jpeg", "Rider A", "https://maps.google.com");
+
+        var handler = new GetPlacePhotoQueryHandler(
+            new FakeTripStopRepository([stop], ownsPlaceId: true),
+            new FakePlacePhotoService(meta, content),
+            new FakeCurrentUserService(ownerId));
+
+        var result = await handler.Handle(new GetPlacePhotoQuery("ChIJleh", 640));
+
+        Assert.Equal(PlacePhotoOutcomeStatus.Found, result.Status);
+        Assert.Equal("image/jpeg", result.Content?.ContentType);
+        Assert.Equal("Rider A", result.Content?.AttributionText);
     }
 }
