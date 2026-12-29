@@ -46,7 +46,7 @@ import { TripSummarySection } from "@/features/summary";
 import { ItinerarySection, useCompleteTrip, useStartTrip, useTrip } from "@/features/trips";
 import { useTripStops } from "@/features/tripStops";
 import { BreadcrumbsBar } from "@/shared/components";
-import { Map, RouteSummary, useRoute } from "@/shared/maps";
+import { deriveDayNumber, Map, RouteSummary, useRoute } from "@/shared/maps";
 import { ErrorState } from "@/shared/ui";
 import { formatCurrency, formatDate } from "@/shared/utils";
 
@@ -90,6 +90,12 @@ export default function TripDetailsPage() {
       stop.longitude !== null &&
       (stop.latitude !== 0 || stop.longitude !== 0)
   );
+  const mapStops = validStops.map((stop, idx) => ({
+    ...stop,
+    dayNumber: deriveDayNumber(stop.arrivalDate, trip?.startDate, idx),
+  }));
+  const distanceUnit: "Kilometers" | "Miles" =
+    profile?.distanceUnit === "Miles" ? "Miles" : "Kilometers";
   const { route } = useRoute(validStops);
   const routeDistanceKm = (route?.summary?.distanceMeters ?? 0) / 1000;
 
@@ -526,7 +532,12 @@ export default function TripDetailsPage() {
                   </Stack>
 
                   <Box sx={{ flex: 1, position: "relative", minHeight: 0 }}>
-                    <Map stops={stops} selectedStopId={selectedStopId} onStopSelect={setSelectedStopId} />
+                    <Map
+                      stops={mapStops}
+                      selectedStopId={selectedStopId}
+                      onStopSelect={setSelectedStopId}
+                      distanceUnit={distanceUnit}
+                    />
 
                     {/* Floating Glass Telemetry HUD */}
                     <Box
@@ -1149,7 +1160,19 @@ export default function TripDetailsPage() {
                     bgcolor: "background.paper",
                   }}
                 >
-                  <Map stops={stops} selectedStopId={selectedStopId} onStopSelect={setSelectedStopId} />
+                  <Map
+                    stops={mapStops}
+                    selectedStopId={selectedStopId}
+                    onStopSelect={setSelectedStopId}
+                    showControls
+                    showStopPopover
+                    distanceUnit={distanceUnit}
+                    onViewStopInTimeline={(id) => {
+                      setSelectedStopId(id);
+                      const el = document.getElementById(`timeline-stop-${id}`);
+                      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    }}
+                  />
                 </Paper>
               </Grid>
 

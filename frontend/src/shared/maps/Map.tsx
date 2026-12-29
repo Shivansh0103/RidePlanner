@@ -1,16 +1,28 @@
+import { Box } from "@mui/material";
 import { Map as GoogleMap } from "@vis.gl/react-google-maps";
+import { useMemo, useState } from "react";
 
 import { useThemeMode } from "@/app/theme/ThemeContext";
 import { ErrorBoundary } from "@/shared/components";
 
+import ElevationCursorMarker from "./components/ElevationCursorMarker";
+import MapControlsOverlay from "./components/MapControlsOverlay";
 import { MapFallback } from "./components/MapFallback";
+import StopInfoPopover from "./components/StopInfoPopover";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "./constants";
+import { useRoute } from "./hooks/useRoute";
 import MapCameraController from "./MapCameraController";
 import RouteLayer from "./RouteLayer";
 import StopMarkerLayer from "./StopMarkerLayer";
-import type { MapStop } from "./types/map";
+import type {
+  MapElevationCursor,
+  MapLayerType,
+  MapStop,
+  MapStopWeatherHint,
+} from "./types/map";
+import { computeDayRouteSummaries } from "./utils/mapRouteUtils";
 
-export type { MapStop };
+export type { MapElevationCursor, MapLayerType, MapStop, MapStopWeatherHint };
 
 export interface MapProps {
   center?: google.maps.LatLngLiteral;
@@ -19,6 +31,16 @@ export interface MapProps {
   stops?: MapStop[];
   selectedStopId?: string | null;
   onStopSelect?: (stopId: string) => void;
+  showControls?: boolean;
+  showStopPopover?: boolean;
+  dayFilter?: number | null;
+  onDayFilterChange?: (day: number | null) => void;
+  weatherByStopId?: Record<string, MapStopWeatherHint>;
+  elevationByStopId?: Record<string, number>;
+  elevationCursor?: MapElevationCursor | null;
+  distanceUnit?: "Kilometers" | "Miles";
+  renderStopPhoto?: (stop: MapStop) => React.ReactNode;
+  onViewStopInTimeline?: (stopId: string) => void;
 }
 
 const mapId = import.meta.env.VITE_GOOGLE_MAPS_MAP_ID;
@@ -88,16 +110,67 @@ export function Map({
   stops = [],
   selectedStopId,
   onStopSelect,
+  showControls = false,
+  showStopPopover = false,
+  dayFilter: controlledDayFilter,
+  onDayFilterChange,
+  weatherByStopId,
+  elevationByStopId,
+  elevationCursor,
+  distanceUnit = "Kilometers",
+  renderStopPhoto,
+  onViewStopInTimeline,
 }: MapProps) {
   const { resolvedTheme } = useThemeMode();
   const isDark = resolvedTheme === "dark";
 
-  const validStops = stops.filter(
-    (stop) =>
-      stop.latitude !== null &&
-      stop.longitude !== null &&
-      (stop.latitude !== 0 || stop.longitude !== 0)
+  const [mapTypeId, setMapTypeId] = useState<MapLayerType>("roadmap");
+  const [internalDayFilter, setInternalDayFilter] = useState<number | null>(null);
+  const [dismissedStopId, setDismissedStopId] = useState<string | null>(null);
+
+  const dayFilter = controlledDayFilter !== undefined ? controlledDayFilter : internalDayFilter;
+  const setDayFilter = (day: number | null) => {
+    if (onDayFilterChange) {
+      onDayFilterChange(day);
+    } else {
+      setInternalDayFilter(day);
+    }
+  };
+
+  const validStops = useMemo(
+    () =>
+      stops.filter(
+        (stop) =>
+          stop.latitude !== null &&
+          stop.longitude !== null &&
+          (stop.latitude !== 0 || stop.longitude !== 0)
+      ),
+    [stops]
   );
+
+  const { route } = useRoute(validStops);
+
+  const daySummaries = useMemo(
+    () => computeDayRouteSummaries(validStops, route?.legs ?? []),
+    [validStops, route?.legs]
+  );
+
+  const handleStopSelect = (stopId: string) => {
+    setDismissedStopId(null);
+    onStopSelect?.(stopId);
+  };
+
+  const popoverStopIndex = useMemo(() => {
+    if (!showStopPopover || !selectedStopId || selectedStopId === dismissedStopId) {
+      return -1;
+    }
+    return validStops.findIndex((s) => s.id === selectedStopId);
+  }, [showStopPopover, selectedStopId, dismissedStopId, validStops]);
+
+  const popoverStop = popoverStopIndex >= 0 ? validStops[popoverStopIndex] : null;
+  const incomingLeg = popoverStop
+    ? route?.legs?.find((l) => l.endStopId === popoverStop.id)
+    : undefined;
 
   // If no API key configured, gracefully degrade to text-based waypoint overview
   if (!apiKey) {
@@ -111,30 +184,76 @@ export function Map({
 
   return (
     <ErrorBoundary fallback={<MapFallback stops={validStops} />}>
-      <GoogleMap
-        mapId={mapId}
-        defaultCenter={center}
-        defaultZoom={zoom}
-        gestureHandling="greedy"
-        disableDefaultUI={false}
-        colorScheme={isDark ? "DARK" : "LIGHT"}
-        styles={mapId ? undefined : (isDark ? darkMapStyles : undefined)}
-        style={{
-          width: "100%",
-          height: "100%",
-          ...style,
-        }}
-      >
-        <MapCameraController stops={validStops} selectedStopId={selectedStopId} />
+      <Box sx={{ position: "relative", width: "100%", height: "100%" }}>
+        <GoogleMap
+          mapId={mapId}
+          mapTypeId={mapTypeId}
+          defaultCenter={center}
+          defaultZoom={zoom}
+          gestureHandling="greedy"
+          disableDefaultUI={showControls}
+          zoomControl={!showControls}
+          colorScheme={isDark ? "DARK" : "LIGHT"}
+          styles={
+            mapId || mapTypeId !== "roadmap"
+              ? undefined
+              : isDark
+                ? darkMapStyles
+                : undefined
+          }
+          style={{
+            width: "100%",
+            height: "100%",
+            ...style,
+          }}
+        >
+          <MapCameraController
+            stops={validStops}
+            selectedStopId={selectedStopId}
+            dayFilter={dayFilter}
+          />
 
-        <RouteLayer stops={validStops} />
+          <RouteLayer
+            stops={validStops}
+            dayFilter={dayFilter}
+            selectedStopId={selectedStopId}
+          />
 
-        <StopMarkerLayer
-          stops={validStops}
-          selectedStopId={selectedStopId}
-          onStopSelect={onStopSelect}
-        />
-      </GoogleMap>
+          <StopMarkerLayer
+            stops={validStops}
+            selectedStopId={selectedStopId}
+            dayFilter={dayFilter}
+            onStopSelect={handleStopSelect}
+          />
+
+          <ElevationCursorMarker cursor={elevationCursor} />
+        </GoogleMap>
+
+        {showControls && (
+          <MapControlsOverlay
+            mapTypeId={mapTypeId}
+            onMapTypeChange={setMapTypeId}
+            daySummaries={daySummaries}
+            dayFilter={dayFilter}
+            onDayFilterChange={setDayFilter}
+            distanceUnit={distanceUnit}
+          />
+        )}
+
+        {popoverStop && (
+          <StopInfoPopover
+            stop={popoverStop}
+            stopIndex={popoverStopIndex}
+            incomingLeg={incomingLeg}
+            weather={weatherByStopId?.[popoverStop.id]}
+            elevationMeters={elevationByStopId?.[popoverStop.id]}
+            distanceUnit={distanceUnit}
+            photoSlot={renderStopPhoto ? renderStopPhoto(popoverStop) : undefined}
+            onClose={() => setDismissedStopId(popoverStop.id)}
+            onViewInTimeline={onViewStopInTimeline}
+          />
+        )}
+      </Box>
     </ErrorBoundary>
   );
 }
