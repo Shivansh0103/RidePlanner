@@ -1,6 +1,6 @@
 # Ride Planner — Future Sprints Roadmap (Sprints 15 – 23+)
 
-**Current Baseline:** Version **v0.14.5** (Completed through Sprint 14.5 — *Production Polish, Public Landing, Theme System & OAuth Hardening*)  
+**Current Baseline:** Version **v0.15.0** (Completed through Sprint 15 — *AI Expedition Copilot & Structured Expedition Generation*)  
 **Architecture:** .NET 10 (Clean Architecture, MediatR CQRS, EF Core) + React 19 / TypeScript / Vite / MUI + Google Cloud Run & Neon PostgreSQL  
 
 ---
@@ -29,7 +29,7 @@ To eliminate this friction and deliver immediate time-to-value, **AI Intelligenc
 │                                                                                         │
 │  PHASE 2: AI EXPEDITION COPILOT & ROUTE INTELLIGENCE                                    │
 │    Sprint 15 ──► AI Expedition Copilot & Structured Expedition Generation  [COMPLETED]   │
-│    Sprint 16 ──► Route Intelligence: Weather Matrix & Elevation Profiles   [NEXT ACTIVE] │
+│    Sprint 16 ──► Route Intelligence & Visual Immersion (Weather, Elevation, Maps, Photos) [NEXT ACTIVE] │
 │                                                                                         │
 │  PHASE 3: FIELD NAVIGATION & OFF-GRID EXPEDITIONS                                       │
 │    Sprint 17 ──► GPX/KML Export & 1-Click Navigation Handoff                            │
@@ -183,24 +183,29 @@ Authoritative PostgreSQL Persistence (`Trip`, `TripStop`, `TripBudget`, `Checkli
 
 ---
 
-### Sprint 16 — Route Intelligence: Weather Matrix & Elevation Profiles [NEXT ACTIVE — v0.16.0]
+### Sprint 16 — Route Intelligence & Visual Immersion [NEXT ACTIVE — v0.16.0]
+
+> Detailed spec: [Sprint16-Route-Intelligence-And-Visual-Immersion.md](./Sprint16-Route-Intelligence-And-Visual-Immersion.md)
 
 #### Objective
-Evolve Ride Planner from a static map into a dynamic route intelligence engine that helps riders anticipate mountain passes, extreme weather, and altitude shifts.
+Evolve Ride Planner from a text-heavy route organizer into a visual, dynamic route intelligence cockpit that helps riders anticipate mountain passes, extreme weather, and altitude shifts while bringing destinations to life.
 
 #### Core Capabilities
 1. **Route Weather Matrix (Open-Meteo Integration):**
-   - Free, high-accuracy forecast integration requiring zero paid API keys.
-   - Evaluates real-time and 7-day weather forecasts along route waypoints, high passes, and overnight stays.
-   - Weather HUD displaying temperature range, precipitation probability, wind speed, and fog/snow/frost warnings.
-2. **Interactive Route Elevation Profile:**
-   - Elevation graph visualizing route topography, total climb/descent, gradients, and mountain pass altitudes.
-   - Highlights high-altitude zones (>3,000m) to alert riders for Acute Mountain Sickness (AMS) preparation.
-3. **Reusable Intelligence Model:**
-   - Designed with clear provider abstractions, caching, and graceful degradation.
-   - Data model structured to be consumed downstream by the AI Copilot (adaptive packing), Offline Mode, and GPX exports.
+   - Keyless Open-Meteo forecast (≤16 days) with historical Archive fallback (*"Typical Conditions"* >16 days out) along route waypoints and overnight stays.
+   - Weather HUD displaying temperature range, precipitation probability, wind speed, and deterministic hazard badges (`Freezing`, `HeavyRain`, `HighWind`, `SnowOrFog`).
+2. **Interactive Route Elevation Profile (Open-Meteo Elevation):**
+   - Custom responsive SVG elevation profile sampled along the existing `routeService.ts` driving polyline (`≤100` points), visualizing total climb/descent, gradients, and mountain pass peaks.
+   - Highlights high-altitude zones (>3,000 m / >4,000 m AMS caution) with live hover sync to a cursor marker on the Google Map.
+3. **Rich Interactive Map Overhaul:**
+   - Category-styled stop markers, day-colored route legs with day filter chips, Terrain/Satellite/Map style toggle, and rich stop click popovers (photo, weather, elevation, leg distance/ETA).
+4. **Google Places Photos & Visual Trip Cards:**
+   - Ownership-scoped ephemeral backend photo proxy leveraging Google Maps Platform India free tier (**7,000 free/mo**; zero DB image storage, ToS-compliant attribution, hard GCP daily quota cap).
+   - Lazy-loaded destination hero covers on `TripCard` and `TripDetailsPage`, compact stop thumbnails, and clean Obsidian gradient fallbacks.
+5. **Reusable Intelligence Model:**
+   - Provider-agnostic abstractions (`IWeatherService`, `IElevationService`, `IPlacePhotoService`), caching, and graceful degradation ready for GPX exports, Offline Mode, and Adaptive Packing.
 
-* **Value Delivered:** Riders can anticipate extreme mountain weather, freezing passes, or monsoon storms before departing, turning route planning into proactive expedition safety.
+* **Value Delivered:** Riders experience inspiring, photo-rich expedition cards and proactive weather/terrain safety before departing — zero extra paid infrastructure required.
 
 ---
 
@@ -416,4 +421,4 @@ These engineering capabilities are executed continuously alongside feature sprin
 ## Document Governance
 * **Maintainer:** Ride Planner Core Engineering Team
 * **Status:** Active Strategic Roadmap
-* **Next Active Sprint:** **Sprint 16 — Route Intelligence: Weather Matrix & Elevation Profiles**
+* **Next Active Sprint:** **Sprint 16 — Route Intelligence & Visual Immersion (Weather, Elevation, Rich Map & Place Photos)**
