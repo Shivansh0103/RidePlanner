@@ -1,6 +1,6 @@
 # Sprint 16 — Route Intelligence & Visual Immersion
 
-**Status:** Planned  
+**Status:** In Progress  
 **Sprint:** 16  
 **Version Target:** v0.16.0  
 **Theme:** Open-Meteo Weather Matrix (Forecast + Typical Conditions Archive), Road-Sampled Elevation Profiles, Rich Interactive Map Overhaul, and Google Places Photos for Visual Trip Cards  
@@ -242,9 +242,9 @@ Missing config or disabled flags **must never** block startup (`ProductionConfig
 
 ## 6. Architecture Decision Records (To Create During Execution)
 
-Following `ADR-0027`, add standalone ADR files when implementing:
-- **ADR-0028:** *Open-Meteo Behind Provider-Agnostic `IWeatherService` & `IElevationService`* (records non-commercial tradeoff, 16-day + archive rationale vs. Google Weather API's 10-day/24h limits, and easy future swap path).
-- **ADR-0029:** *Ephemeral Ownership-Scoped Google Places Photo Proxy* (records India 7,000/mo free tier, strict ToS compliance — zero DB persistence of photo bytes/URLs — attribution handling, and anti-abuse ownership validation).
+Following `ADR-0027`, standalone ADR files have been added under [docs/ADRs/](../ADRs):
+- [0028 — Open-Meteo Behind Provider-Agnostic `IWeatherService` & `IElevationService`](../ADRs/0028-open-meteo-weather-and-elevation-providers.md)
+- [0029 — Ephemeral Ownership-Scoped Google Places Photo Proxy](../ADRs/0029-ephemeral-ownership-scoped-google-places-photo-proxy.md)
 
 ---
 
