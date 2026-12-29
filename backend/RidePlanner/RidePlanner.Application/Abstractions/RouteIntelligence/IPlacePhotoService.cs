@@ -19,6 +19,11 @@ public interface IPlacePhotoService
         string placeId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<PlacePhotoMetadata>> GetPhotosMetadataAsync(
+        string placeId,
+        int maxPhotos = 6,
+        CancellationToken cancellationToken = default);
+
     Task<PlacePhotoContent?> GetPhotoMediaAsync(
         PlacePhotoMetadata metadata,
         int maxWidthPx,

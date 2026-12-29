@@ -22,14 +22,31 @@ public sealed class PlacePhotosController : ControllerBase
         _sender = sender;
     }
 
+    [HttpGet("{placeId}/photos")]
+    [EnableRateLimiting(RateLimitPolicies.PlacePhoto)]
+    public async Task<IActionResult> GetPhotosList(
+        string placeId,
+        [FromQuery] int maxPhotos = 6,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _sender.Send(new GetPlacePhotosListQuery(placeId, maxPhotos), cancellationToken);
+
+        return result.Status switch
+        {
+            PlacePhotoOutcomeStatus.NotOwned => NotFound(),
+            _ => Ok(new { placeId, count = result.Photos.Count, photos = result.Photos })
+        };
+    }
+
     [HttpGet("{placeId}/photo")]
     [EnableRateLimiting(RateLimitPolicies.PlacePhoto)]
     public async Task<IActionResult> GetPhoto(
         string placeId,
         [FromQuery] int maxWidth = 640,
+        [FromQuery] int index = 0,
         CancellationToken cancellationToken = default)
     {
-        var result = await _sender.Send(new GetPlacePhotoQuery(placeId, maxWidth), cancellationToken);
+        var result = await _sender.Send(new GetPlacePhotoQuery(placeId, maxWidth, index), cancellationToken);
 
         return result.Status switch
         {

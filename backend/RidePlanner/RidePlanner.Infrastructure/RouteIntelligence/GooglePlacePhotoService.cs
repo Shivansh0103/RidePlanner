@@ -35,15 +35,25 @@ public sealed class GooglePlacePhotoService : IPlacePhotoService
         string placeId,
         CancellationToken cancellationToken = default)
     {
+        var list = await GetPhotosMetadataAsync(placeId, 6, cancellationToken);
+        return list.Count > 0 ? list[0] : null;
+    }
+
+    public async Task<IReadOnlyList<PlacePhotoMetadata>> GetPhotosMetadataAsync(
+        string placeId,
+        int maxPhotos = 6,
+        CancellationToken cancellationToken = default)
+    {
         if (!_photoSettings.Enabled || !_mapsSettings.IsConfigured || string.IsNullOrWhiteSpace(placeId))
         {
-            return null;
+            return [];
         }
 
-        var cacheKey = $"ri:photo:meta:{placeId}";
-        if (_cache.TryGet(cacheKey, out CachedMetadata? cached) && cached is not null)
+        var safeMax = Math.Clamp(maxPhotos, 1, 6);
+        var cacheKey = $"ri:photo:meta-list:{placeId}";
+        if (_cache.TryGet(cacheKey, out CachedMetadataList? cached) && cached is not null)
         {
-            return cached.Metadata;
+            return cached.Photos.Take(safeMax).ToList();
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -64,27 +74,31 @@ public sealed class GooglePlacePhotoService : IPlacePhotoService
                 _logger.LogWarning(
                     "Google Place Details (photos) failed with HTTP {StatusCode}.",
                     (int)response.StatusCode);
-                return null;
+                return [];
             }
 
             var json = await response.Content.ReadAsStringAsync(timeoutCts.Token);
-            var metadata = ParsePrimaryPhoto(json);
+            var photos = ParsePhotosList(json, 6);
 
             var ttl = TimeSpan.FromMinutes(Math.Max(1, _photoSettings.CacheMinutes));
             // Cache misses briefly (30m) as well to avoid repeatedly probing places with zero photos.
-            _cache.Set(cacheKey, new CachedMetadata(metadata), 1024, metadata is null ? TimeSpan.FromMinutes(30) : ttl);
+            _cache.Set(
+                cacheKey,
+                new CachedMetadataList(photos),
+                Math.Max(512, photos.Count * 512),
+                photos.Count == 0 ? TimeSpan.FromMinutes(30) : ttl);
 
-            return metadata;
+            return photos.Take(safeMax).ToList();
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning("Google Place Details (photos) timed out.");
-            return null;
+            return [];
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             _logger.LogWarning(ex, "Google Place Details (photos) failed due to transport or payload error.");
-            return null;
+            return [];
         }
     }
 
@@ -161,17 +175,18 @@ public sealed class GooglePlacePhotoService : IPlacePhotoService
         }
     }
 
-    private static PlacePhotoMetadata? ParsePrimaryPhoto(string json)
+    private static IReadOnlyList<PlacePhotoMetadata> ParsePhotosList(string json, int maxPhotos)
     {
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("photos", out var photosArray) ||
             photosArray.ValueKind != JsonValueKind.Array ||
             photosArray.GetArrayLength() == 0)
         {
-            return null;
+            return [];
         }
 
-        PlacePhotoMetadata? fallback = null;
+        var landscape = new List<PlacePhotoMetadata>();
+        var portrait = new List<PlacePhotoMetadata>();
 
         foreach (var photo in photosArray.EnumerateArray())
         {
@@ -208,17 +223,19 @@ public sealed class GooglePlacePhotoService : IPlacePhotoService
             }
 
             var candidate = new PlacePhotoMetadata(name, attrText, attrUri, width, height);
-            fallback ??= candidate;
-
-            // Prefer landscape photos for TripCard hero banners and popovers.
             if (width.HasValue && height.HasValue && width.Value >= height.Value)
             {
-                return candidate;
+                landscape.Add(candidate);
+            }
+            else
+            {
+                portrait.Add(candidate);
             }
         }
 
-        return fallback;
+        // Order landscape shots first for crisp banners/galleries, capped to protect monthly quota.
+        return landscape.Concat(portrait).Take(maxPhotos).ToList();
     }
 
-    private sealed record CachedMetadata(PlacePhotoMetadata? Metadata);
+    private sealed record CachedMetadataList(IReadOnlyList<PlacePhotoMetadata> Photos);
 }
