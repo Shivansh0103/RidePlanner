@@ -186,4 +186,42 @@ public class GooglePlacePhotoServiceTests
         var result = await service.GetPhotoMediaAsync(meta, 400);
         Assert.Null(result);
     }
+
+    [Fact]
+    public async Task GetPhotosMetadataAsync_OrdersLandscapeFirstCapsAtSixAndCaches()
+    {
+        var handler = new StubHttpMessageHandler();
+        handler.EnqueueJson(HttpStatusCode.OK, """
+            {
+              "photos": [
+                { "name": "places/p/photos/port1", "widthPx": 800, "heightPx": 1200 },
+                { "name": "places/p/photos/land1", "widthPx": 1600, "heightPx": 900 },
+                { "name": "places/p/photos/land2", "widthPx": 1200, "heightPx": 800 },
+                { "name": "places/p/photos/land3", "widthPx": 1400, "heightPx": 1000 },
+                { "name": "places/p/photos/port2", "widthPx": 700, "heightPx": 1100 },
+                { "name": "places/p/photos/land4", "widthPx": 1000, "heightPx": 700 },
+                { "name": "places/p/photos/land5", "widthPx": 1000, "heightPx": 700 }
+              ]
+            }
+            """);
+
+        using var cache = new PlacePhotoCache();
+        var service = new GooglePlacePhotoService(
+            new HttpClient(handler),
+            Options.Create(MapsSettings()),
+            Options.Create(RiSettings()),
+            cache,
+            NullLogger<GooglePlacePhotoService>.Instance);
+
+        var list = await service.GetPhotosMetadataAsync("p", maxPhotos: 6);
+        Assert.Equal(6, list.Count);
+        Assert.Equal("places/p/photos/land1", list[0].PhotoName);
+        Assert.Equal("places/p/photos/land5", list[4].PhotoName);
+        Assert.Equal("places/p/photos/port1", list[5].PhotoName);
+        Assert.Single(handler.Requests);
+
+        var primary = await service.GetPrimaryPhotoMetadataAsync("p");
+        Assert.Equal("places/p/photos/land1", primary?.PhotoName);
+        Assert.Single(handler.Requests); // Reuses cached list
+    }
 }

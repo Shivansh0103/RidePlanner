@@ -52,6 +52,12 @@ public class RouteIntelligenceTests
             return Task.FromResult(meta);
         }
 
+        public Task<IReadOnlyList<PlacePhotoMetadata>> GetPhotosMetadataAsync(string placeId, int maxPhotos = 6, CancellationToken ct = default)
+        {
+            MetadataCalled = true;
+            return Task.FromResult<IReadOnlyList<PlacePhotoMetadata>>(meta is null ? [] : [meta]);
+        }
+
         public Task<PlacePhotoContent?> GetPhotoMediaAsync(PlacePhotoMetadata metadata, int maxWidthPx, CancellationToken ct = default) =>
             Task.FromResult(content);
     }
@@ -289,5 +295,17 @@ public class RouteIntelligenceTests
         Assert.Equal(PlacePhotoOutcomeStatus.Found, result.Status);
         Assert.Equal("image/jpeg", result.Content?.ContentType);
         Assert.Equal("Rider A", result.Content?.AttributionText);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public void GetPlacePhotoQueryValidator_EnforcesPhotoIndexBounds(int index, bool expectedValid)
+    {
+        var validator = new GetPlacePhotoQueryValidator();
+        var result = validator.Validate(new GetPlacePhotoQuery("ChIJleh_123", 640, index));
+        Assert.Equal(expectedValid, result.IsValid);
     }
 }
