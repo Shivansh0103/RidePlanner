@@ -14,6 +14,7 @@ public class RateLimitingSettings
     public RateLimitPolicyConfig CopilotGenerate { get; set; } = new() { PermitLimit = 5, WindowSeconds = 300 };
     public RateLimitPolicyConfig CopilotRefine { get; set; } = new() { PermitLimit = 15, WindowSeconds = 300 };
     public RateLimitPolicyConfig CopilotDiscuss { get; set; } = new() { PermitLimit = 20, WindowSeconds = 300 };
+    public RateLimitPolicyConfig PlacePhoto { get; set; } = new() { PermitLimit = 60, WindowSeconds = 60 };
 }
 
 public class RateLimitPolicyConfig

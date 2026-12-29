@@ -158,6 +158,8 @@ public static class DependencyInjection
         services.Configure<RouteIntelligenceSettings>(configuration.GetSection(RouteIntelligenceSettings.SectionName));
         services.AddHttpClient<IWeatherService, OpenMeteoWeatherService>();
         services.AddHttpClient<IElevationService, OpenMeteoElevationService>();
+        services.AddSingleton<PlacePhotoCache>();
+        services.AddHttpClient<IPlacePhotoService, GooglePlacePhotoService>();
 
         services.AddSingleton<ISmtpClientFactory, DefaultSmtpClientFactory>();
 

@@ -210,6 +210,20 @@ public static class RateLimitingExtensions
                         AutoReplenishment = true
                     });
             });
+
+            options.AddPolicy(RateLimitPolicies.PlacePhoto, httpContext =>
+            {
+                var settings = GetCurrentSettings(httpContext);
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    ResolveUserPartitionKey(httpContext, environment),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = settings.PlacePhoto.PermitLimit,
+                        Window = TimeSpan.FromSeconds(settings.PlacePhoto.WindowSeconds),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
         });
 
         return services;

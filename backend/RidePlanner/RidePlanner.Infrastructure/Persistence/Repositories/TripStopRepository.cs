@@ -33,6 +33,18 @@ public sealed class TripStopRepository : ITripStopRepository
                 cancellationToken);
     }
 
+    public async Task<bool> ExistsForOwnerByPlaceIdAsync(
+        string placeId,
+        Guid ownerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.TripStops
+            .AsNoTracking()
+            .AnyAsync(
+                stop => stop.PlaceId == placeId && stop.Trip.OwnerUserId == ownerUserId,
+                cancellationToken);
+    }
+
     public void Add(TripStop tripStop)
     {
         _context.TripStops.Add(tripStop);

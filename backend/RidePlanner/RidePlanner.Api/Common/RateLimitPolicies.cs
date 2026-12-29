@@ -12,4 +12,5 @@ public static class RateLimitPolicies
     public const string CopilotGenerate = "CopilotGenerateRateLimit";
     public const string CopilotRefine = "CopilotRefineRateLimit";
     public const string CopilotDiscuss = "CopilotDiscussRateLimit";
+    public const string PlacePhoto = "PlacePhotoRateLimit";
 }
