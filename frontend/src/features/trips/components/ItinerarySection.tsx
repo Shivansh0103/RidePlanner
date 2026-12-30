@@ -22,12 +22,14 @@ import type { AccommodationFormValues } from "@/features/accommodations/schemas/
 import type { Accommodation } from "@/features/accommodations/types/accommodation";
 import TripStopDialog from "@/features/tripStops/components/TripStopDialog";
 import TripStopsView from "@/features/tripStops/components/TripStopsView";
+import ViewToggle from "@/features/tripStops/components/ViewToggle";
 import { useDeleteTripStop } from "@/features/tripStops/hooks/useDeleteTripStop";
 import { useReorderTripStops } from "@/features/tripStops/hooks/useReorderTripStops";
 import { useTripStops } from "@/features/tripStops/hooks/useTripStops";
 import type { TripStopFormValues } from "@/features/tripStops/schemas/tripStopSchema";
 import type { TripStop } from "@/features/tripStops/types/tripStop";
 import { TripStopCategory } from "@/features/tripStops/types/tripStopCategory";
+import type { TripStopsViewMode } from "@/features/tripStops/types/tripStopsViewMode";
 import ConfirmDialog from "@/shared/components/ConfirmDialog";
 import { useRoute } from "@/shared/maps";
 import type { MapStopWeatherHint } from "@/shared/maps/types/map";
@@ -64,6 +66,7 @@ export default function ItinerarySection({
   const [selectedStop, setSelectedStop] = useState<TripStop | null>(null);
   const [editingAccommodation, setEditingAccommodation] = useState<Accommodation | null>(null);
   const [stopToDelete, setStopToDelete] = useState<TripStop | null>(null);
+  const [viewMode, setViewMode] = useState<TripStopsViewMode>("list");
 
   const { data: stops = [], isLoading, isError } = useTripStops(tripId);
   const { data: accommodations = [] } = useAccommodations(tripId);
@@ -193,11 +196,7 @@ export default function ItinerarySection({
         <CardContent sx={{ p: 2.5, pb: 1, flexShrink: 0 }}>
           <Stack spacing={1.5}>
             {/* Header: Title, Telemetry Count & Actions */}
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}
-            >
+            <Stack spacing={1.25}>
               <Stack direction="row" spacing={1.2} sx={{ alignItems: "center" }}>
                 <Box
                   sx={{
@@ -217,15 +216,26 @@ export default function ItinerarySection({
                 </Box>
                 <Box>
                   <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "text.primary", fontSize: "1rem" }}>
-                    Expedition Route Itinerary
+                    Route Itinerary
                   </Typography>
-                  <Typography className="font-mono" sx={{ fontSize: "0.68rem", color: "text.secondary" }}>
-                    Drag cards to re-sequence waypoint flow
+                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    {viewMode === "timeline"
+                      ? "Grouped by day · click a day to expand"
+                      : "Drag stops to reorder your route"}
                   </Typography>
                 </Box>
               </Stack>
 
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Stack
+                direction="row"
+                spacing={0.8}
+                useFlexGap
+                sx={{
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  width: "100%",
+                }}
+              >
                 <Chip
                   label={`${stops.length} Stop${stops.length === 1 ? "" : "s"}`}
                   size="small"
@@ -249,9 +259,9 @@ export default function ItinerarySection({
                   sx={{
                     borderColor: "primary.main",
                     color: "primary.main",
-                    fontFamily: '"JetBrains Mono", monospace',
-                    fontSize: "0.68rem",
+                    fontSize: "0.72rem",
                     fontWeight: 700,
+                    textTransform: "none",
                     height: 28,
                     px: 1.2,
                     "&:hover": { borderColor: "primary.main", bgcolor: (theme) => theme.palette.mode === "dark" ? "rgba(99, 102, 241, 0.08)" : "rgba(79, 70, 229, 0.08)" },
@@ -265,20 +275,25 @@ export default function ItinerarySection({
                   size="small"
                   startIcon={<AddLocationAltIcon sx={{ fontSize: 14 }} />}
                   onClick={handleOpenCreateDialog}
-                  className="glow-indigo"
                   sx={{
                     bgcolor: "#6366f1",
                     color: "#ffffff",
-                    fontFamily: '"JetBrains Mono", monospace',
-                    fontSize: "0.68rem",
-                    fontWeight: 800,
+                    fontSize: "0.72rem",
+                    fontWeight: 700,
+                    textTransform: "none",
                     height: 28,
-                    px: 1.5,
+                    px: 1.4,
                     "&:hover": { bgcolor: "#4f46e5" },
                   }}
                 >
                   {stops.length === 0 ? "Add Origin" : "Add Stop"}
                 </Button>
+
+                {stops.length > 0 && (
+                  <Box sx={{ ml: "auto", flexShrink: 0 }}>
+                    <ViewToggle value={viewMode} onChange={setViewMode} />
+                  </Box>
+                )}
               </Stack>
             </Stack>
 
@@ -334,6 +349,9 @@ export default function ItinerarySection({
               weatherByStopId={weatherByStopId}
               elevationByStopId={elevationByStopId}
               distanceUnit={distanceUnit}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              hideToggle
             />
           )}
         </CardContent>

@@ -33,6 +33,8 @@ type TimelineDayProps = {
   weatherByStopId?: Record<string, MapStopWeatherHint>;
   elevationByStopId?: Record<string, number>;
   distanceUnit?: "Kilometers" | "Miles";
+  expanded?: boolean;
+  onToggleExpanded?: () => void;
 };
 
 export function TimelineDay({
@@ -46,8 +48,12 @@ export function TimelineDay({
   weatherByStopId,
   elevationByStopId,
   distanceUnit = "Kilometers",
+  expanded,
+  onToggleExpanded,
 }: TimelineDayProps) {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [internalExpanded, setInternalExpanded] = useState(true);
+  const isExpanded = expanded ?? internalExpanded;
+  const toggleExpanded = onToggleExpanded ?? (() => setInternalExpanded((prev) => !prev));
 
   const dayColor = getDayColor(group.dayNumber);
   const firstDayWeather = group.stops
@@ -60,6 +66,13 @@ export function TimelineDay({
         firstDayWeather.daylightMinutes ?? null
       )
     : null;
+  const daylightRatio =
+    firstDayWeather?.daylightMinutes &&
+    firstDayWeather.daylightMinutes > 0 &&
+    group.totalDurationMillis &&
+    group.totalDurationMillis > 0
+      ? Math.min(1, group.totalDurationMillis / 60000 / firstDayWeather.daylightMinutes)
+      : null;
 
   const stopCountText = `${group.stopCount} ${group.stopCount === 1 ? "stop" : "stops"}`;
 
@@ -83,8 +96,10 @@ export function TimelineDay({
     >
       <Paper
         variant="outlined"
-        onClick={() => setIsExpanded(!isExpanded)}
+        onClick={toggleExpanded}
         sx={{
+          position: "relative",
+          overflow: "hidden",
           p: { xs: 1.5, sm: 2 },
           mb: { xs: 2, sm: 2.5 },
           borderRadius: 2,
@@ -101,6 +116,28 @@ export function TimelineDay({
           },
         }}
       >
+        {daylightRatio !== null && (
+          <Box
+            title={`Planned driving uses ~${Math.round(daylightRatio * 100)}% of daylight`}
+            sx={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: 3,
+              bgcolor: "divider",
+            }}
+          >
+            <Box
+              sx={{
+                height: "100%",
+                width: `${Math.round(daylightRatio * 100)}%`,
+                bgcolor: daylightRatio >= 0.75 ? "#f59e0b" : "#10b981",
+                transition: "width 0.3s ease",
+              }}
+            />
+          </Box>
+        )}
         <Stack
           direction="row"
           spacing={{ xs: 1, sm: 1.5 }}
@@ -183,7 +220,7 @@ export function TimelineDay({
             }}
           />
 
-          <IconButton size="small" onClick={(e) => { e.stopPropagation(); setIsExpanded(!isExpanded); }}>
+          <IconButton size="small" onClick={(e) => { e.stopPropagation(); toggleExpanded(); }}>
             {isExpanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
           </IconButton>
         </Stack>

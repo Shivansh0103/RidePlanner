@@ -5,7 +5,6 @@ import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import EditIcon from "@mui/icons-material/Edit";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import NotesIcon from "@mui/icons-material/Notes";
-import TerrainIcon from "@mui/icons-material/Terrain";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import WbSunnyIcon from "@mui/icons-material/WbSunny";
 import {
@@ -23,7 +22,12 @@ import {
 } from "@mui/material";
 import { forwardRef, useState } from "react";
 
-import { PlacePhotoGalleryDialog, PlacePhotoThumbnail } from "@/features/routeIntelligence";
+import {
+  getWeatherTheme,
+  PlacePhotoGalleryDialog,
+  PlacePhotoThumbnail,
+  WeatherGlyph,
+} from "@/features/routeIntelligence";
 import type { MapStopWeatherHint } from "@/shared/maps/types/map";
 import { formatDate } from "@/shared/utils/date";
 
@@ -67,6 +71,9 @@ const TripStopCard = forwardRef<HTMLDivElement, TripStopCardProps>(
     const buttonId = `stop-menu-button-${stop.id}`;
 
     const stayInfo = getStayDurationInfo(stop.arrivalDate, stop.departureDate);
+    const hasWeatherCode =
+      weather?.weatherCode !== null && weather?.weatherCode !== undefined;
+    const weatherTheme = getWeatherTheme(weather?.weatherCode);
 
     const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
       event.stopPropagation();
@@ -157,32 +164,116 @@ const TripStopCard = forwardRef<HTMLDivElement, TripStopCardProps>(
 
                 {stayInfo.isOvernight ? (
                   <Chip
-                    icon={<BedtimeIcon sx={{ fontSize: "0.8rem !important", color: "#818cf8 !important" }} />}
+                    icon={
+                      hasWeatherCode ? (
+                        <Box
+                          component="span"
+                          sx={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 0.35,
+                          }}
+                        >
+                          <BedtimeIcon
+                            sx={{
+                              fontSize: "0.8rem !important",
+                              color: "#818cf8 !important",
+                            }}
+                          />
+                          <WeatherGlyph code={weather?.weatherCode} fontSize={12} />
+                        </Box>
+                      ) : (
+                        <BedtimeIcon
+                          sx={{
+                            fontSize: "0.8rem !important",
+                            color: "#818cf8 !important",
+                          }}
+                        />
+                      )
+                    }
                     label={stayInfo.label}
+                    title={weather?.conditionLabel ?? undefined}
                     size="small"
                     sx={{
                       height: 22,
                       fontSize: "0.68rem",
                       fontWeight: 700,
-                      bgcolor: "rgba(99, 102, 241, 0.15)",
-                      color: "#818cf8",
-                      border: "1px solid rgba(99, 102, 241, 0.3)",
+                      bgcolor: (theme) =>
+                        hasWeatherCode
+                          ? theme.palette.mode === "dark"
+                            ? weatherTheme.chipBgDark
+                            : weatherTheme.chipBgLight
+                          : "rgba(99, 102, 241, 0.15)",
+                      color: (theme) =>
+                        hasWeatherCode
+                          ? theme.palette.mode === "dark"
+                            ? weatherTheme.accentDark
+                            : weatherTheme.accentLight
+                          : "#818cf8",
+                      border: "1px solid",
+                      borderColor: (theme) =>
+                        hasWeatherCode
+                          ? theme.palette.mode === "dark"
+                            ? weatherTheme.chipBorderDark
+                            : weatherTheme.chipBorderLight
+                          : "rgba(99, 102, 241, 0.3)",
+                      borderLeft: "3px solid #818cf8",
                       fontFamily: '"JetBrains Mono", monospace',
+                      "& .MuiChip-icon": {
+                        color: (theme) =>
+                          hasWeatherCode
+                            ? theme.palette.mode === "dark"
+                              ? weatherTheme.accentDark
+                              : weatherTheme.accentLight
+                            : "#818cf8",
+                      },
                     }}
                   />
                 ) : (
                   <Chip
-                    icon={<WbSunnyIcon sx={{ fontSize: "0.8rem !important", color: "#fbbf24 !important" }} />}
+                    icon={
+                      hasWeatherCode ? (
+                        <WeatherGlyph code={weather?.weatherCode} fontSize={13} />
+                      ) : (
+                        <WbSunnyIcon
+                          sx={{
+                            fontSize: "0.8rem !important",
+                            color: (theme) =>
+                              theme.palette.mode === "dark"
+                                ? `${weatherTheme.accentDark} !important`
+                                : `${weatherTheme.accentLight} !important`,
+                          }}
+                        />
+                      )
+                    }
                     label={stayInfo.label}
+                    title={weather?.conditionLabel ?? undefined}
                     size="small"
                     sx={{
                       height: 22,
                       fontSize: "0.68rem",
                       fontWeight: 700,
-                      bgcolor: "rgba(251, 191, 36, 0.12)",
-                      color: "#fbbf24",
-                      border: "1px solid rgba(251, 191, 36, 0.3)",
+                      bgcolor: (theme) =>
+                        theme.palette.mode === "dark"
+                          ? weatherTheme.chipBgDark
+                          : weatherTheme.chipBgLight,
+                      color: (theme) =>
+                        theme.palette.mode === "dark"
+                          ? weatherTheme.accentDark
+                          : weatherTheme.accentLight,
+                      border: "1px solid",
+                      borderColor: (theme) =>
+                        theme.palette.mode === "dark"
+                          ? weatherTheme.chipBorderDark
+                          : weatherTheme.chipBorderLight,
                       fontFamily: '"JetBrains Mono", monospace',
+                      "& .MuiChip-icon": {
+                        fontSize: "0.85rem",
+                        color: (theme) =>
+                          theme.palette.mode === "dark"
+                            ? weatherTheme.accentDark
+                            : weatherTheme.accentLight,
+                      },
                     }}
                   />
                 )}
@@ -273,50 +364,49 @@ const TripStopCard = forwardRef<HTMLDivElement, TripStopCardProps>(
               )}
             </Box>
 
-            {/* Compact Route Intelligence Summary Pills */}
+            {/* Quiet Inline Weather & Elevation Line (Chips Reserved for Alerts) */}
             {(weather || (elevationMeters !== null && elevationMeters !== undefined)) && (
-              <Stack direction="row" spacing={0.6} sx={{ flexWrap: "wrap", rowGap: 0.5, alignItems: "center" }}>
-                {weather && (weather.tempMinC !== null || weather.tempMaxC !== null) && (
+              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 0.4, alignItems: "center" }}>
+                <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.72rem" }}>
+                  {[
+                    weather && (weather.tempMinC !== null || weather.tempMaxC !== null)
+                      ? `${weather.tempMinC !== null ? Math.round(weather.tempMinC) : "—"}° / ${weather.tempMaxC !== null ? Math.round(weather.tempMaxC) : "—"}°C`
+                      : null,
+                    weather?.conditionLabel ?? null,
+                    elevationMeters !== null && elevationMeters !== undefined
+                      ? distanceUnit === "Miles"
+                        ? `${Math.round(elevationMeters * 3.28084).toLocaleString()} ft`
+                        : `${Math.round(elevationMeters).toLocaleString()} m`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Typography>
+                {weather?.hasHazard && (
                   <Chip
                     size="small"
-                    icon={
-                      weather.hasHazard ? (
-                        <WarningAmberIcon sx={{ fontSize: "0.78rem !important" }} />
-                      ) : (
-                        <WbSunnyIcon sx={{ fontSize: "0.78rem !important" }} />
-                      )
-                    }
-                    label={`${weather.tempMinC !== null ? Math.round(weather.tempMinC) : "—"}° / ${weather.tempMaxC !== null ? Math.round(weather.tempMaxC) : "—"}°C${weather.conditionLabel ? ` · ${weather.conditionLabel}` : ""}`}
+                    icon={<WarningAmberIcon sx={{ fontSize: "0.75rem !important" }} />}
+                    label="Weather alert"
                     sx={{
-                      height: 20,
-                      fontSize: "0.64rem",
+                      height: 19,
+                      fontSize: "0.62rem",
                       fontWeight: 700,
-                      fontFamily: '"JetBrains Mono", monospace',
-                      bgcolor: weather.hasHazard ? "rgba(245,158,11,0.16)" : "rgba(56,189,248,0.12)",
-                      color: weather.hasHazard ? "#f59e0b" : "#38bdf8",
-                      border: "1px solid",
-                      borderColor: weather.hasHazard ? "rgba(245,158,11,0.35)" : "rgba(56,189,248,0.28)",
+                      bgcolor: "rgba(245,158,11,0.16)",
+                      color: "#f59e0b",
                     }}
                   />
                 )}
-                {elevationMeters !== null && elevationMeters !== undefined && (
+                {elevationMeters !== null && elevationMeters !== undefined && elevationMeters >= 3000 && (
                   <Chip
                     size="small"
-                    icon={<TerrainIcon sx={{ fontSize: "0.78rem !important" }} />}
-                    label={
-                      distanceUnit === "Miles"
-                        ? `${Math.round(elevationMeters * 3.28084).toLocaleString()} ft`
-                        : `${Math.round(elevationMeters).toLocaleString()} m`
-                    }
+                    icon={<WarningAmberIcon sx={{ fontSize: "0.75rem !important" }} />}
+                    label={elevationMeters >= 4000 ? "Extreme alt." : "High alt."}
                     sx={{
-                      height: 20,
-                      fontSize: "0.64rem",
+                      height: 19,
+                      fontSize: "0.62rem",
                       fontWeight: 700,
-                      fontFamily: '"JetBrains Mono", monospace',
-                      bgcolor: elevationMeters >= 3000 ? "rgba(245,158,11,0.14)" : "action.hover",
-                      color: elevationMeters >= 3000 ? "#f59e0b" : "text.secondary",
-                      border: "1px solid",
-                      borderColor: elevationMeters >= 3000 ? "rgba(245,158,11,0.35)" : "divider",
+                      bgcolor: elevationMeters >= 4000 ? "rgba(239,68,68,0.16)" : "rgba(245,158,11,0.16)",
+                      color: elevationMeters >= 4000 ? "#ef4444" : "#f59e0b",
                     }}
                   />
                 )}

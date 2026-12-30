@@ -25,6 +25,9 @@ type TripStopsViewProps = {
   weatherByStopId?: Record<string, MapStopWeatherHint>;
   elevationByStopId?: Record<string, number>;
   distanceUnit?: "Kilometers" | "Miles";
+  viewMode?: TripStopsViewMode;
+  onViewModeChange?: (mode: TripStopsViewMode) => void;
+  hideToggle?: boolean;
 };
 
 export default function TripStopsView({
@@ -33,37 +36,46 @@ export default function TripStopsView({
   weatherByStopId,
   elevationByStopId,
   distanceUnit = "Kilometers",
+  viewMode: controlledViewMode,
+  onViewModeChange,
+  hideToggle = false,
   ...props
 }: TripStopsViewProps) {
-  const [viewMode, setViewMode] = useState<TripStopsViewMode>("list");
+  const [internalViewMode, setInternalViewMode] = useState<TripStopsViewMode>("list");
+  const viewMode = controlledViewMode ?? internalViewMode;
+  const setViewMode = onViewModeChange ?? setInternalViewMode;
+  // Lift day collapse state here so toggling List <-> Timeline preserves collapsed days.
+  const [timelineExpandedOverrides, setTimelineExpandedOverrides] = useState<Record<number, boolean>>({});
 
   return (
     <>
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 1.5,
-          mb: 1.8,
-        }}
-      >
-        <ViewToggle value={viewMode} onChange={setViewMode} />
+      {(!hideToggle || headerAction || (viewMode === "list" && props.stops.length > 1)) && (
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 1.5,
+            mb: 1.2,
+          }}
+        >
+          {!hideToggle && <ViewToggle value={viewMode} onChange={setViewMode} />}
 
-        {viewMode === "list" && props.stops.length > 1 && (
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-            <DragIndicatorIcon sx={{ fontSize: 13, color: "#71717a" }} />
-            <Typography
-              className="font-mono"
-              sx={{ fontSize: "0.66rem", color: "#71717a", fontWeight: 500 }}
-            >
-              Drag to reorder
-            </Typography>
-          </Stack>
-        )}
+          {viewMode === "list" && props.stops.length > 1 && (
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+              <DragIndicatorIcon sx={{ fontSize: 13, color: "#71717a" }} />
+              <Typography
+                className="font-mono"
+                sx={{ fontSize: "0.66rem", color: "#71717a", fontWeight: 500 }}
+              >
+                Drag to reorder
+              </Typography>
+            </Stack>
+          )}
 
-        {headerAction}
-      </Box>
+          {headerAction}
+        </Box>
+      )}
 
       <Fade in key={viewMode} timeout={300}>
         <Box>
@@ -78,6 +90,8 @@ export default function TripStopsView({
               weatherByStopId={weatherByStopId}
               elevationByStopId={elevationByStopId}
               distanceUnit={distanceUnit}
+              expandedOverrides={timelineExpandedOverrides}
+              onExpandedOverridesChange={setTimelineExpandedOverrides}
             />
           ) : (
             <TripStopsListView
