@@ -141,6 +141,86 @@ export function sliceRouteByLegs(
   return segments;
 }
 
+function pointToSegmentDistSq(
+  p: google.maps.LatLngLiteral,
+  a: google.maps.LatLngLiteral,
+  b: google.maps.LatLngLiteral
+): number {
+  const dx = b.lng - a.lng;
+  const dy = b.lat - a.lat;
+  const lenSq = dx * dx + dy * dy;
+
+  if (lenSq === 0) {
+    const px = p.lng - a.lng;
+    const py = p.lat - a.lat;
+    return px * px + py * py;
+  }
+
+  const t = Math.max(0, Math.min(1, ((p.lng - a.lng) * dx + (p.lat - a.lat) * dy) / lenSq));
+  const projX = a.lng + t * dx;
+  const projY = a.lat + t * dy;
+  const diffX = p.lng - projX;
+  const diffY = p.lat - projY;
+  return diffX * diffX + diffY * diffY;
+}
+
+/**
+ * Detects which route segments substantially share a corridor with an earlier day's leg
+ * (e.g., outbound/return trips on NH48 or repeated Ladakh passes).
+ * Uses point-to-segment distance (~1.5 km corridor) so sparse highway vertices and
+ * opposite divided-highway carriageways are reliably detected.
+ */
+export function detectOverlappingSegments(
+  segments: RouteLegSegment[],
+  corridorDeg = 0.015,
+  overlapThreshold = 0.25
+): boolean[] {
+  const overlaps: boolean[] = new Array(segments.length).fill(false);
+  const corridorSq = corridorDeg * corridorDeg;
+
+  const samplePoints = (path: google.maps.LatLngLiteral[], maxSamples = 35): google.maps.LatLngLiteral[] => {
+    if (path.length <= maxSamples) return path;
+    const step = (path.length - 1) / (maxSamples - 1);
+    return Array.from({ length: maxSamples }, (_, i) => path[Math.round(i * step)]);
+  };
+
+  // Store simplified edge lists for earlier days so matching stays sub-millisecond.
+  const priorPaths = segments.map((s) => samplePoints(s.path, 60));
+
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const samples = samplePoints(seg.path, 35);
+    if (samples.length === 0) continue;
+
+    let hitCount = 0;
+
+    for (const pt of samples) {
+      let matchedEarlierDay = false;
+
+      for (let prevIdx = 0; prevIdx < i && !matchedEarlierDay; prevIdx++) {
+        if (segments[prevIdx].dayNumber === seg.dayNumber) continue;
+        const prevPath = priorPaths[prevIdx];
+        for (let e = 0; e < prevPath.length - 1; e++) {
+          if (pointToSegmentDistSq(pt, prevPath[e], prevPath[e + 1]) <= corridorSq) {
+            matchedEarlierDay = true;
+            break;
+          }
+        }
+      }
+
+      if (matchedEarlierDay) {
+        hitCount += 1;
+      }
+    }
+
+    if (hitCount / samples.length >= overlapThreshold) {
+      overlaps[i] = true;
+    }
+  }
+
+  return overlaps;
+}
+
 export function computeDayRouteSummaries(
   stops: MapStop[],
   legs: RouteLeg[]
