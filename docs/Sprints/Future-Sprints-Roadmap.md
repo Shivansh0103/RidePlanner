@@ -1,6 +1,6 @@
 # Ride Planner — Future Sprints Roadmap (Sprints 15 – 23+)
 
-**Current Baseline:** Version **v0.15.0** (Completed through Sprint 15 — *AI Expedition Copilot & Structured Expedition Generation*)  
+**Current Baseline:** Version **v0.16.0** (Completed through Sprint 16 — *Route Intelligence & Visual Immersion*)  
 **Architecture:** .NET 10 (Clean Architecture, MediatR CQRS, EF Core) + React 19 / TypeScript / Vite / MUI + Google Cloud Run & Neon PostgreSQL  
 
 ---
@@ -29,7 +29,8 @@ To eliminate this friction and deliver immediate time-to-value, **AI Intelligenc
 │                                                                                         │
 │  PHASE 2: AI EXPEDITION COPILOT & ROUTE INTELLIGENCE                                    │
 │    Sprint 15 ──► AI Expedition Copilot & Structured Expedition Generation  [COMPLETED]   │
-│    Sprint 16 ──► Route Intelligence & Visual Immersion (Weather, Elevation, Maps, Photos) [NEXT ACTIVE] │
+│    Sprint 16 ──► Route Intelligence & Visual Immersion (Weather, Elevation, Maps, Photos) [COMPLETED] │
+│    Sprint 16.5 ─► UX Simplification, Tab Consolidation & Visual Calm       [NEXT ACTIVE] │
 │                                                                                         │
 │  PHASE 3: FIELD NAVIGATION & OFF-GRID EXPEDITIONS                                       │
 │    Sprint 17 ──► GPX/KML Export & 1-Click Navigation Handoff                            │
@@ -183,29 +184,44 @@ Authoritative PostgreSQL Persistence (`Trip`, `TripStop`, `TripBudget`, `Checkli
 
 ---
 
-### Sprint 16 — Route Intelligence & Visual Immersion [NEXT ACTIVE — v0.16.0]
+### Sprint 16 — Route Intelligence & Visual Immersion [COMPLETED — v0.16.0]
 
 > Detailed spec: [Sprint16-Route-Intelligence-And-Visual-Immersion.md](./Sprint16-Route-Intelligence-And-Visual-Immersion.md)
 
 #### Objective
 Evolve Ride Planner from a text-heavy route organizer into a visual, dynamic route intelligence cockpit that helps riders anticipate mountain passes, extreme weather, and altitude shifts while bringing destinations to life.
 
-#### Core Capabilities
+#### Core Capabilities Delivered
 1. **Route Weather Matrix (Open-Meteo Integration):**
-   - Keyless Open-Meteo forecast (≤16 days) with historical Archive fallback (*"Typical Conditions"* >16 days out) along route waypoints and overnight stays.
-   - Weather HUD displaying temperature range, precipitation probability, wind speed, and deterministic hazard badges (`Freezing`, `HeavyRain`, `HighWind`, `SnowOrFog`).
+   - Keyless Open-Meteo forecast (≤15 days ahead) with leap-day-safe Archive fallback (*"Typical Conditions"* >15 days out) and Historical past-trip lookups.
+   - Weather HUD displaying temperature range, precipitation probability, wind speed, daylight riding window + sunset-margin hints, and deterministic hazard badges (`Freezing`, `HeavyRain`, `HighWind`, `SnowOrFog`).
 2. **Interactive Route Elevation Profile (Open-Meteo Elevation):**
    - Custom responsive SVG elevation profile sampled along the existing `routeService.ts` driving polyline (`≤100` points), visualizing total climb/descent, gradients, and mountain pass peaks.
    - Highlights high-altitude zones (>3,000 m / >4,000 m AMS caution) with live hover sync to a cursor marker on the Google Map.
 3. **Rich Interactive Map Overhaul:**
-   - Category-styled stop markers, day-colored route legs with day filter chips, Terrain/Satellite/Map style toggle, and rich stop click popovers (photo, weather, elevation, leg distance/ETA).
-4. **Google Places Photos & Visual Trip Cards:**
-   - Ownership-scoped ephemeral backend photo proxy leveraging Google Maps Platform India free tier (**7,000 free/mo**; zero DB image storage, ToS-compliant attribution, hard GCP daily quota cap).
-   - Lazy-loaded destination hero covers on `TripCard` and `TripDetailsPage`, compact stop thumbnails, and clean Obsidian gradient fallbacks.
+   - Category-styled stop markers, day-colored route legs with `All Days / Day N · distance · time` filter chips, `Map / Terrain / Satellite` style toggle, and floating stop popovers (photo, weather, elevation, leg distance/ETA).
+4. **Google Places Photos, Smart Covers & Multi-Photo Gallery:**
+   - Ownership-scoped ephemeral backend photo proxy (`GET /api/places/{placeId}/photos` & `/photo`) leveraging Google Maps Platform India free tier (**7,000 free/mo**; zero DB image storage, isolated 50 MB cache, ultra-subtle ToS-compliant attribution).
+   - Lazy-loaded destination hero covers on `TripCard`, `HomePage` Featured Spotlight, and `TripDetailsPage` (skipping origin and final stop on 3+ stop trips), lazy stop thumbnails across List/Timeline/Overview, and an on-click multi-photo `PlacePhotoGalleryDialog` (up to 6 photos, lazy per-slide load).
 5. **Reusable Intelligence Model:**
-   - Provider-agnostic abstractions (`IWeatherService`, `IElevationService`, `IPlacePhotoService`), caching, and graceful degradation ready for GPX exports, Offline Mode, and Adaptive Packing.
+   - Provider-agnostic abstractions (`IWeatherService`, `IElevationService`, `IPlacePhotoService`), caching, and graceful degradation documented in ADRs `0028`–`0029`.
 
-* **Value Delivered:** Riders experience inspiring, photo-rich expedition cards and proactive weather/terrain safety before departing — zero extra paid infrastructure required.
+* **Value Delivered:** Riders experience inspiring, photo-rich expedition cards and proactive weather/terrain safety before departing — zero extra paid infrastructure or DB migrations required.
+
+---
+
+### Sprint 16.5 — UX Simplification, Tab Consolidation & Visual Calm [NEXT ACTIVE — v0.16.5]
+
+#### Rationale
+Following Sprint 16's live review, all core capabilities are strong and valuable, but the workspace has accumulated visual density: 10 flat tabs on `TripDetailsPage`, repeated telemetry across multiple panels, sci-fi "cockpit" jargon, and high bordered-chip density.
+
+#### Core Goals
+1. **Tab Consolidation (10 → 5–6 Clear Hubs):** Group existing sections cleanly without losing any feature (e.g., `Overview`, `Route`, `Stays`, `Budget`, `Prepare` with sub-pills for Readiness / Checklist / Documents / Safety & ICE, and `Journal` for Summary / Memories).
+2. **Progressive Disclosure:** Give each piece of route-intelligence telemetry one clear primary home and make dense panels (full Weather Matrix / Elevation Profile) calm and expandable on demand.
+3. **Humanized Copy:** Replace dense cockpit jargon (*Tactical Navigation Display*, *PLANNING / PRE-FLIGHT*, *MISSION PHASE*, *In Ledger*) with crisp, welcoming travel language.
+4. **Visual Hierarchy & Badge Restraint:** Use quiet plain text for routine metadata and reserve bright colored pills strictly for warnings and primary actions.
+
+* **Value Delivered:** Same full power, dramatically lower cognitive load — approachable for first-time riders within seconds.
 
 ---
 
@@ -421,4 +437,4 @@ These engineering capabilities are executed continuously alongside feature sprin
 ## Document Governance
 * **Maintainer:** Ride Planner Core Engineering Team
 * **Status:** Active Strategic Roadmap
-* **Next Active Sprint:** **Sprint 16 — Route Intelligence & Visual Immersion (Weather, Elevation, Rich Map & Place Photos)**
+* **Next Active Sprint:** **Sprint 16.5 — UX Simplification, Tab Consolidation & Visual Calm**
