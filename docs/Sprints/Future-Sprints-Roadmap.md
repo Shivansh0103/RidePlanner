@@ -212,6 +212,8 @@ Evolve Ride Planner from a text-heavy route organizer into a visual, dynamic rou
 
 ### Sprint 16.5 — UX Simplification, Tab Consolidation & Visual Calm [NEXT ACTIVE — v0.16.5]
 
+> Detailed spec: [Sprint16.5-UX-Simplification-And-Visual-Calm.md](./Sprint16.5-UX-Simplification-And-Visual-Calm.md)
+
 #### Rationale
 Following Sprint 16's live review, all core capabilities are strong and valuable, but the workspace has accumulated visual density: 10 flat tabs on `TripDetailsPage`, repeated telemetry across multiple panels, sci-fi "cockpit" jargon, and high bordered-chip density.
 
