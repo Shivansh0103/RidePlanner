@@ -72,7 +72,7 @@ export default function AccommodationDetailsDialog({
       maxWidth="sm"
       slotProps={{
         paper: {
-          className: "glass-panel neo-convex",
+          className: "neo-convex",
           sx: {
             borderRadius: 3,
             bgcolor: "background.paper",

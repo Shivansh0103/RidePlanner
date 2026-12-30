@@ -66,7 +66,7 @@ export default function OverviewConditionsStrip({
   return (
     <Paper
       onClick={onOpenItinerary}
-      className="glass-panel neo-convex"
+      className="neo-convex"
       sx={{
         p: { xs: 1.5, sm: 2 },
         borderRadius: 2.5,

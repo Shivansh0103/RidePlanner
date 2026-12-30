@@ -100,7 +100,7 @@ export default function AccommodationsSection({
     <Stack spacing={2.5}>
       {/* 1. Header & Metrics HUD */}
       <Paper
-        className="glass-panel neo-convex"
+        className="neo-convex"
         sx={{
           p: { xs: 2, sm: 2.5 },
           borderRadius: 2.5,

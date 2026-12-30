@@ -249,7 +249,7 @@ export default function BudgetSection({
 
       {/* View Switcher Sub-tabs */}
       <Paper
-        className="glass-panel neo-convex"
+        className="neo-convex"
         sx={{
           borderRadius: 2,
           mt: 3,

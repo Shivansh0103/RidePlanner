@@ -124,7 +124,7 @@ export default function WeatherMatrixCard({
 
   return (
     <Paper
-      className="glass-panel neo-convex"
+      className="neo-convex"
       sx={{
         p: 2,
         borderRadius: 2.5,

@@ -84,7 +84,7 @@ export default function ReadinessSection({ tripId }: ReadinessSectionProps) {
     <Stack spacing={2.5} className="animate-fade-in">
       {/* 1. Sleek Hero Readiness Header */}
       <Paper
-        className="glass-panel neo-convex"
+        className="neo-convex"
         sx={{
           p: { xs: 2, sm: 2.5 },
           borderRadius: 2.5,
