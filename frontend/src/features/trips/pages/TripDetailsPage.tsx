@@ -1,20 +1,15 @@
 import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import AltRouteIcon from "@mui/icons-material/AltRoute";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import AssessmentIcon from "@mui/icons-material/Assessment";
+import AutoStoriesIcon from "@mui/icons-material/AutoStories";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ChecklistRtlIcon from "@mui/icons-material/ChecklistRtl";
-import CollectionsIcon from "@mui/icons-material/Collections";
-import ContactPhoneIcon from "@mui/icons-material/ContactPhone";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import EditIcon from "@mui/icons-material/Edit";
-import FolderSpecialIcon from "@mui/icons-material/FolderSpecial";
 import HotelIcon from "@mui/icons-material/Hotel";
 import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
-import SpeedIcon from "@mui/icons-material/Speed";
 import TwoWheelerIcon from "@mui/icons-material/TwoWheeler";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import {
@@ -29,6 +24,7 @@ import {
   Tab,
   Tabs,
   Typography,
+  useMediaQuery,
   useTheme,
 } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
@@ -36,12 +32,9 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { AccommodationsSection, useAccommodations } from "@/features/accommodations";
 import { BudgetSection, useTripBudget } from "@/features/budget";
-import { type ChecklistItem, ChecklistSection, useToggleChecklistItem, useTripChecklist } from "@/features/checklist";
-import { EmergencyContactsSection } from "@/features/contacts";
-import { DocumentsSection } from "@/features/documents";
-import { MemoriesSection } from "@/features/memories";
+import { type ChecklistItem, useToggleChecklistItem, useTripChecklist } from "@/features/checklist";
 import { useProfile } from "@/features/profile";
-import { ReadinessSection, useTripReadiness } from "@/features/readiness";
+import { useTripReadiness } from "@/features/readiness";
 import {
   downsampleRoutePath,
   ElevationProfileChart,
@@ -54,7 +47,6 @@ import {
   useTripWeather,
   WeatherMatrixCard,
 } from "@/features/routeIntelligence";
-import { TripSummarySection } from "@/features/summary";
 import { ItinerarySection, useCompleteTrip, useStartTrip, useTrip } from "@/features/trips";
 import { useTripStops } from "@/features/tripStops";
 import { BreadcrumbsBar } from "@/shared/components";
@@ -70,21 +62,14 @@ import {
 import { ErrorState } from "@/shared/ui";
 import { formatCurrency, formatDate } from "@/shared/utils";
 
+import JournalHub from "../components/hubs/JournalHub";
+import PrepareHub from "../components/hubs/PrepareHub";
 import TripDetailsSkeleton from "../components/TripDetailsSkeleton";
-
-const TAB_KEYS = [
-  "overview",
-  "readiness",
-  "itinerary",
-  "accommodation",
-  "budget",
-  "checklist",
-  "documents",
-  "contacts",
-  "summary",
-  "memories",
-] as const;
-type TabKey = (typeof TAB_KEYS)[number];
+import {
+  buildTripTabParams,
+  type HubKey,
+  resolveTripTabState,
+} from "../utils/tripTabs";
 
 export default function TripDetailsPage() {
   const navigate = useNavigate();
@@ -198,15 +183,18 @@ export default function TripDetailsPage() {
 
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
+  const isCompactTabs = useMediaQuery(theme.breakpoints.down("md"));
 
-  // Determine active tab from URL query param (?tab=...)
-  const currentTabParam = searchParams.get("tab");
-  const activeTab: TabKey = TAB_KEYS.includes(currentTabParam as TabKey)
-    ? (currentTabParam as TabKey)
-    : "overview";
+  // Resolve active 6-hub tab & sub-section (preserving backwards compatibility with legacy 10-tab links)
+  const resolvedTab = resolveTripTabState(
+    searchParams.get("tab"),
+    searchParams.get("section"),
+    trip?.status
+  );
+  const activeTab: HubKey = resolvedTab.hub;
 
-  const handleTabChange = (_: React.SyntheticEvent, newTab: TabKey) => {
-    setSearchParams({ tab: newTab }, { replace: true });
+  const handleTabChange = (_: React.SyntheticEvent, newTab: HubKey) => {
+    setSearchParams(buildTripTabParams(newTab), { replace: true });
   };
 
   // Auto-scroll timeline to selected stop when clicked from map or list
@@ -301,29 +289,12 @@ export default function TripDetailsPage() {
     <Box sx={{ width: "100%", pb: 6 }} className="animate-fade-in">
       <Stack spacing={2.5}>
         {/* 1. Breadcrumbs Navigation */}
-        <Stack direction="row" spacing={2} sx={{ alignItems: "center", justifyContent: "space-between" }}>
-          <BreadcrumbsBar
-            items={[
-              { label: "My Expeditions", to: "/trips" },
-              { label: trip.name },
-            ]}
-          />
-          <Button
-            size="small"
-            onClick={() => navigate("/trips")}
-            startIcon={<ArrowBackIcon sx={{ fontSize: 14 }} />}
-            sx={{
-              color: "text.secondary",
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: "0.7rem",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              "&:hover": { color: "primary.main" },
-            }}
-          >
-            All Expeditions
-          </Button>
-        </Stack>
+        <BreadcrumbsBar
+          items={[
+            { label: "Trips", to: "/trips" },
+            { label: trip.name },
+          ]}
+        />
 
         {/* 2. Tactical Cockpit Header Bar (with destination cover photo banner) */}
         <Paper
@@ -511,10 +482,10 @@ export default function TripDetailsPage() {
         </Paper>
 
         {/* 3. Sleek Cockpit Tab Navigation Bar (Mobile / Drawer only to avoid duplicating left sidebar on desktop) */}
+        {/* 3. Unified 6-Hub Navigation Bar (Desktop & Mobile) */}
         <Paper
           className="neo-convex"
           sx={{
-            display: { xs: "block", md: "none" },
             borderRadius: 2,
             bgcolor: "background.paper",
             border: "1px solid",
@@ -524,69 +495,44 @@ export default function TripDetailsPage() {
           <Tabs
             value={activeTab}
             onChange={handleTabChange}
-            variant="scrollable"
+            variant={isCompactTabs ? "scrollable" : "fullWidth"}
             scrollButtons="auto"
             allowScrollButtonsMobile
-            aria-label="Trip Cockpit Navigation Tabs"
+            aria-label="Trip navigation tabs"
             sx={{
-              px: 0.5,
-              minHeight: 44,
+              px: 1,
+              minHeight: 46,
               "& .MuiTabs-indicator": {
                 bgcolor: "primary.main",
                 height: 2.5,
               },
               "& .MuiTab-root": {
-                fontFamily: '"JetBrains Mono", monospace',
-                fontWeight: 700,
-                fontSize: "0.7rem",
-                letterSpacing: "0.04em",
-                textTransform: "uppercase",
-                minHeight: 44,
+                fontWeight: 600,
+                fontSize: "0.82rem",
+                textTransform: "none",
+                minHeight: 46,
                 py: 0.5,
-                px: 1.5,
+                px: 2,
                 color: "text.secondary",
                 "&:hover": { color: "text.primary" },
                 "&.Mui-selected": {
                   color: "primary.main",
+                  fontWeight: 700,
                 },
               },
             }}
           >
             <Tab icon={<DashboardIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Overview" value="overview" />
-            <Tab icon={<SpeedIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Readiness" value="readiness" />
             <Tab
               icon={<AltRouteIcon sx={{ fontSize: 16 }} />}
               iconPosition="start"
-              label={
-                <Stack direction="row" spacing={0.6} sx={{ alignItems: "center" }}>
-                  <span>Itinerary</span>
-                  {stops.length > 0 && (
-                    <Box
-                      className="neo-inset font-mono"
-                      sx={{
-                        px: 0.8,
-                        py: 0.1,
-                        borderRadius: 1,
-                        fontSize: "0.6rem",
-                        fontWeight: 800,
-                        bgcolor: activeTab === "itinerary" ? (isDark ? "rgba(99, 102, 241, 0.2)" : "rgba(79, 70, 229, 0.12)") : (isDark ? "#141313" : "#F1F5F9"),
-                        color: activeTab === "itinerary" ? "primary.main" : "text.secondary",
-                      }}
-                    >
-                      {stops.length}
-                    </Box>
-                  )}
-                </Stack>
-              }
-              value="itinerary"
+              label={stops.length > 0 ? `Route (${stops.length})` : "Route"}
+              value="route"
             />
-            <Tab icon={<HotelIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Accommodation" value="accommodation" />
-            <Tab icon={<AccountBalanceWalletIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Budget & Costs" value="budget" />
-            <Tab icon={<ChecklistRtlIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Checklist & Gear" value="checklist" />
-            <Tab icon={<FolderSpecialIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Documents" value="documents" />
-            <Tab icon={<ContactPhoneIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Safety & ICE" value="contacts" />
-            <Tab icon={<AssessmentIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Summary" value="summary" />
-            <Tab icon={<CollectionsIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Memories" value="memories" />
+            <Tab icon={<HotelIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Stays" value="stays" />
+            <Tab icon={<AccountBalanceWalletIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Budget" value="budget" />
+            <Tab icon={<ChecklistRtlIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Prepare" value="prepare" />
+            <Tab icon={<AutoStoriesIcon sx={{ fontSize: 16 }} />} iconPosition="start" label="Journal" value="journal" />
           </Tabs>
         </Paper>
 
@@ -600,7 +546,7 @@ export default function TripDetailsPage() {
               isLoadingWeather={isLoadingWeather}
               isLoadingElevation={isLoadingElevation}
               distanceUnit={distanceUnit}
-              onOpenItinerary={() => setSearchParams({ tab: "itinerary" })}
+              onOpenItinerary={() => setSearchParams(buildTripTabParams("route"))}
             />
 
             {/* Top Row: Tactical Navigation Map + Route Timeline Side-by-Side */}
@@ -642,7 +588,7 @@ export default function TripDetailsPage() {
                     </Stack>
                     <Button
                       size="small"
-                      onClick={() => setSearchParams({ tab: "itinerary" })}
+                      onClick={() => setSearchParams(buildTripTabParams("route"))}
                       sx={{
                         color: "primary.main",
                         fontFamily: '"JetBrains Mono", monospace',
@@ -750,7 +696,7 @@ export default function TripDetailsPage() {
                     <Button
                       size="small"
                       variant="outlined"
-                      onClick={() => setSearchParams({ tab: "itinerary" })}
+                      onClick={() => setSearchParams(buildTripTabParams("route"))}
                       startIcon={<EditIcon sx={{ fontSize: 13 }} />}
                       sx={{
                         color: "primary.main",
@@ -979,7 +925,7 @@ export default function TripDetailsPage() {
                         </Typography>
                         <Button
                           size="small"
-                          onClick={() => setSearchParams({ tab: "readiness" })}
+                          onClick={() => setSearchParams(buildTripTabParams("prepare", "readiness"))}
                           sx={{ color: "primary.main", fontSize: "0.68rem", p: 0, mt: 0.3, textTransform: "none", fontWeight: 700 }}
                         >
                           Inspect Breakdown →
@@ -1173,7 +1119,7 @@ export default function TripDetailsPage() {
                   <Button
                     fullWidth
                     size="small"
-                    onClick={() => setSearchParams({ tab: "accommodation" })}
+                    onClick={() => setSearchParams(buildTripTabParams("stays"))}
                     sx={{
                       bgcolor: isDark ? "#201f1f" : "#F1F5F9",
                       border: "1px solid",
@@ -1217,7 +1163,7 @@ export default function TripDetailsPage() {
                       </Typography>
                       <Button
                         size="small"
-                        onClick={() => setSearchParams({ tab: "checklist" })}
+                        onClick={() => setSearchParams(buildTripTabParams("prepare", "checklist"))}
                         sx={{ color: "primary.main", fontSize: "0.65rem", p: 0, minWidth: 0 }}
                       >
                         [{checklist?.totalItemsCount ?? 0}] All →
@@ -1275,7 +1221,7 @@ export default function TripDetailsPage() {
                   <Button
                     fullWidth
                     size="small"
-                    onClick={() => setSearchParams({ tab: "checklist" })}
+                    onClick={() => setSearchParams(buildTripTabParams("prepare", "checklist"))}
                     sx={{
                       bgcolor: isDark ? "#201f1f" : "#F1F5F9",
                       border: "1px solid",
@@ -1297,15 +1243,8 @@ export default function TripDetailsPage() {
           </Stack>
         )}
 
-        {/* Tab 1: Readiness Section */}
-        {activeTab === "readiness" && (
-          <Box role="tabpanel">
-            <ReadinessSection tripId={trip.id} />
-          </Box>
-        )}
-
-        {/* Tab 2: Itinerary & Waypoints */}
-        {activeTab === "itinerary" && (
+        {/* Hub 2: Route (Map, Itinerary, Weather & Elevation) */}
+        {activeTab === "route" && (
           <Stack spacing={2.5} role="tabpanel">
             {/* Top Stat Bar */}
             <RouteSummary
@@ -1409,8 +1348,8 @@ export default function TripDetailsPage() {
           </Stack>
         )}
 
-        {/* Tab 3: Accommodations */}
-        {activeTab === "accommodation" && (
+        {/* Hub 3: Stays */}
+        {activeTab === "stays" && (
           <Box role="tabpanel">
             <AccommodationsSection
               tripId={trip.id}
@@ -1420,7 +1359,7 @@ export default function TripDetailsPage() {
           </Box>
         )}
 
-        {/* Tab 4: Budget & Fuel */}
+        {/* Hub 4: Budget */}
         {activeTab === "budget" && (
           <Box role="tabpanel">
             <BudgetSection
@@ -1431,39 +1370,27 @@ export default function TripDetailsPage() {
           </Box>
         )}
 
-        {/* Tab 5: Checklist & Gear */}
-        {activeTab === "checklist" && (
-          <Box role="tabpanel">
-            <ChecklistSection tripId={trip.id} />
-          </Box>
+        {/* Hub 5: Prepare (Readiness / Checklist / Documents / Safety & ICE) */}
+        {resolvedTab.hub === "prepare" && (
+          <PrepareHub
+            tripId={trip.id}
+            activeSection={resolvedTab.section}
+            readinessScore={overallReadinessScore}
+            onSectionChange={(section) =>
+              setSearchParams(buildTripTabParams("prepare", section), { replace: true })
+            }
+          />
         )}
 
-        {/* Tab 6: Documents & Permits */}
-        {activeTab === "documents" && (
-          <Box role="tabpanel">
-            <DocumentsSection tripId={trip.id} />
-          </Box>
-        )}
-
-        {/* Tab 7: Emergency Contacts */}
-        {activeTab === "contacts" && (
-          <Box role="tabpanel">
-            <EmergencyContactsSection tripId={trip.id} />
-          </Box>
-        )}
-
-        {/* Tab 8: Summary Report */}
-        {activeTab === "summary" && (
-          <Box role="tabpanel">
-            <TripSummarySection tripId={trip.id} />
-          </Box>
-        )}
-
-        {/* Tab 9: Memories & Notes */}
-        {activeTab === "memories" && (
-          <Box role="tabpanel">
-            <MemoriesSection tripId={trip.id} />
-          </Box>
+        {/* Hub 6: Journal (Summary / Memories) */}
+        {resolvedTab.hub === "journal" && (
+          <JournalHub
+            tripId={trip.id}
+            activeSection={resolvedTab.section}
+            onSectionChange={(section) =>
+              setSearchParams(buildTripTabParams("journal", section), { replace: true })
+            }
+          />
         )}
       </Stack>
 

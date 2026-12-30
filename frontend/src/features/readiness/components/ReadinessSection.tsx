@@ -41,13 +41,13 @@ const CHECK_ICON_MAP: Record<string, React.ReactNode> = {
   Budget: <AccountBalanceWalletIcon fontSize="small" />,
 };
 
-const CHECK_TAB_MAP: Record<string, string> = {
-  Route: "itinerary",
-  Checklist: "checklist",
-  Documents: "documents",
-  Contacts: "contacts",
-  Accommodations: "accommodation",
-  Budget: "budget",
+const CHECK_TAB_MAP: Record<string, Record<string, string>> = {
+  Route: { tab: "route" },
+  Checklist: { tab: "prepare", section: "checklist" },
+  Documents: { tab: "prepare", section: "documents" },
+  Contacts: { tab: "prepare", section: "contacts" },
+  Accommodations: { tab: "stays" },
+  Budget: { tab: "budget" },
 };
 
 export default function ReadinessSection({ tripId }: ReadinessSectionProps) {
@@ -65,9 +65,9 @@ export default function ReadinessSection({ tripId }: ReadinessSectionProps) {
   }
 
   const handleNavigateToTab = (key: string) => {
-    const tabKey = CHECK_TAB_MAP[key];
-    if (tabKey) {
-      setSearchParams({ tab: tabKey });
+    const params = CHECK_TAB_MAP[key];
+    if (params) {
+      setSearchParams(params);
     }
   };
 
