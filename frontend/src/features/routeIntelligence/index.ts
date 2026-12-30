@@ -4,6 +4,7 @@ export { default as OverviewConditionsStrip } from "./components/OverviewConditi
 export { default as PlacePhotoBanner } from "./components/PlacePhotoBanner";
 export { default as PlacePhotoGalleryDialog } from "./components/PlacePhotoGalleryDialog";
 export { default as PlacePhotoThumbnail } from "./components/PlacePhotoThumbnail";
+export { default as WeatherGlyph } from "./components/WeatherGlyph";
 export { default as WeatherMatrixCard } from "./components/WeatherMatrixCard";
 export * from "./hooks/useInViewport";
 export * from "./hooks/usePlacePhoto";
@@ -13,3 +14,4 @@ export * from "./types/routeIntelligence";
 export * from "./utils/dailyRouteStats";
 export * from "./utils/downsamplePath";
 export * from "./utils/selectCoverStop";
+export * from "./utils/weatherTheme";

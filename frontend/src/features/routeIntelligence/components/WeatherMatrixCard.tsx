@@ -1,8 +1,4 @@
-import AcUnitIcon from "@mui/icons-material/AcUnit";
 import AirIcon from "@mui/icons-material/Air";
-import CloudIcon from "@mui/icons-material/Cloud";
-import GrainIcon from "@mui/icons-material/Grain";
-import ThunderstormIcon from "@mui/icons-material/Thunderstorm";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import WaterDropIcon from "@mui/icons-material/WaterDrop";
 import WbSunnyIcon from "@mui/icons-material/WbSunny";
@@ -26,6 +22,8 @@ import {
   formatDaylightWindow,
   isTightAgainstSunset,
 } from "../utils/dailyRouteStats";
+import { getWeatherTheme } from "../utils/weatherTheme";
+import WeatherGlyph from "./WeatherGlyph";
 
 interface WeatherMatrixCardProps {
   weather?: TripWeatherResponse;
@@ -36,20 +34,6 @@ interface WeatherMatrixCardProps {
   distanceUnit?: "Kilometers" | "Miles";
   selectedStopId?: string | null;
   onStopSelect?: (stopId: string) => void;
-}
-
-function WeatherGlyph({ code }: { code: number | null }) {
-  const sx = { fontSize: 20 };
-  if (code === null) return <CloudIcon sx={{ ...sx, color: "text.secondary" }} />;
-  if (code === 0 || code === 1) return <WbSunnyIcon sx={{ ...sx, color: "#fbbf24" }} />;
-  if (code >= 95) return <ThunderstormIcon sx={{ ...sx, color: "#a855f7" }} />;
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
-    return <AcUnitIcon sx={{ ...sx, color: "#38bdf8" }} />;
-  }
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
-    return <GrainIcon sx={{ ...sx, color: "#60a5fa" }} />;
-  }
-  return <CloudIcon sx={{ ...sx, color: "#94a3b8" }} />;
 }
 
 function hazardMeta(code: WeatherHazardCode): { label: string; color: string } {
@@ -118,11 +102,17 @@ export default function WeatherMatrixCard({
     return null;
   }
 
-  const visibleItems = weather.items.filter((item) => {
-    if (dayFilter === null) return true;
-    const itemDay = dayByStopId[item.stopId] ?? 1;
-    return itemDay === dayFilter;
-  });
+  const visibleItems = weather.items
+    .filter((item) => {
+      if (dayFilter === null) return true;
+      const itemDay = dayByStopId[item.stopId] ?? 1;
+      return itemDay === dayFilter;
+    })
+    .sort((a, b) => {
+      const dayDiff = (dayByStopId[a.stopId] ?? 1) - (dayByStopId[b.stopId] ?? 1);
+      if (dayDiff !== 0) return dayDiff;
+      return a.date.localeCompare(b.date);
+    });
 
   if (visibleItems.length === 0) {
     return null;
@@ -191,6 +181,11 @@ export default function WeatherMatrixCard({
         {visibleItems.map((item) => {
           const dayNum = dayByStopId[item.stopId] ?? 1;
           const dayColor = getDayColor(dayNum);
+          const weatherTheme = getWeatherTheme(item.source === "Unavailable" ? null : item.weatherCode);
+          const hasWeatherTint = weatherTheme.bucket !== "unknown";
+          const baseCardBg = isDark ? "rgba(20, 19, 19, 0.78)" : "#f8fafc";
+          const cardWash = isDark ? weatherTheme.cardWashDark : weatherTheme.cardWashLight;
+          const weatherBorder = isDark ? weatherTheme.borderDark : weatherTheme.borderLight;
           const daySummary = summaryByDay.get(dayNum);
           const daylight = formatDaylightWindow(item.sunrise, item.sunset, item.daylightMinutes);
           const tightSunset = daySummary
@@ -211,9 +206,11 @@ export default function WeatherMatrixCard({
                 p: 1.5,
                 borderRadius: 2,
                 cursor: onStopSelect ? "pointer" : "default",
-                bgcolor: isDark ? "rgba(20, 19, 19, 0.75)" : "#f8fafc",
+                background: hasWeatherTint
+                  ? `linear-gradient(180deg, ${cardWash} 0%, ${baseCardBg} 92%)`
+                  : baseCardBg,
                 border: "1px solid",
-                borderColor: isSelected ? dayColor : "divider",
+                borderColor: isSelected ? dayColor : hasWeatherTint ? weatherBorder : "divider",
                 borderTop: `3px solid ${dayColor}`,
                 transition: "all 0.15s ease",
                 "&:hover": onStopSelect ? { borderColor: dayColor, transform: "translateY(-1px)" } : undefined,
