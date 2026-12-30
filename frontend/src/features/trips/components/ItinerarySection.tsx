@@ -315,8 +315,8 @@ export default function ItinerarySection({
         >
           {stops.length === 0 ? (
             <EmptyState
-              title="No Waypoints Plotted"
-              description="Establish your route by defining the origin start point, scenic passes, and destinations."
+              title="No stops yet"
+              description="Add your starting point, scenic stops, and destinations to build your route."
               action={
                 <Stack direction="row" spacing={1.5} sx={{ mt: 1 }}>
                   <Button
@@ -327,12 +327,12 @@ export default function ItinerarySection({
                     sx={{
                       bgcolor: "#6366f1",
                       color: "#ffffff",
-                      fontFamily: '"JetBrains Mono", monospace',
-                      fontSize: "0.72rem",
-                      fontWeight: 800,
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      textTransform: "none",
                     }}
                   >
-                    Add Expedition Start Point
+                    Add Start Point
                   </Button>
                 </Stack>
               }

@@ -249,8 +249,8 @@ export default function TripDetailsPage() {
   if (isError || !trip) {
     return (
       <ErrorState
-        title="Expedition Not Found"
-        message="Unable to load this expedition's details. It may have been deleted, or your network connection was interrupted."
+        title="Trip Not Found"
+        message="Unable to load this trip's details. It may have been deleted, or your network connection was interrupted."
         onRetry={() => refetch()}
         showBackToTrips={true}
       />
@@ -265,7 +265,7 @@ export default function TripDetailsPage() {
           color: isDark ? "#bef264" : "#059669",
           border: isDark ? "rgba(190, 242, 100, 0.4)" : "rgba(5, 150, 105, 0.3)",
           dot: isDark ? "#bef264" : "#059669",
-          label: "ACTIVE / IN-FLIGHT",
+          label: "On the Road",
           glow: isDark ? "glow-acid" : "",
         };
       case "Planning":
@@ -274,7 +274,7 @@ export default function TripDetailsPage() {
           color: isDark ? "#818cf8" : "#4f46e5",
           border: isDark ? "rgba(99, 102, 241, 0.4)" : "rgba(79, 70, 229, 0.3)",
           dot: isDark ? "#6366f1" : "#4f46e5",
-          label: "PLANNING / PRE-FLIGHT",
+          label: "Planning",
           glow: isDark ? "glow-indigo" : "",
         };
       case "Completed":
@@ -283,7 +283,7 @@ export default function TripDetailsPage() {
           color: isDark ? "#94a3b8" : "#64748b",
           border: isDark ? "rgba(148, 163, 184, 0.3)" : "rgba(100, 116, 139, 0.3)",
           dot: isDark ? "#64748b" : "#64748b",
-          label: "COMPLETED / ARCHIVED",
+          label: "Completed",
           glow: "",
         };
       default:
@@ -489,7 +489,7 @@ export default function TripDetailsPage() {
                     "&:hover": { bgcolor: "#4f46e5" },
                   }}
                 >
-                  Start Expedition
+                  Start Trip
                 </Button>
               )}
 
@@ -515,14 +515,13 @@ export default function TripDetailsPage() {
                     "&:hover": { bgcolor: isDark ? "#a3e635" : "#047857" },
                   }}
                 >
-                  Complete Expedition
+                  Complete Trip
                 </Button>
               )}
             </Stack>
           </Stack>
         </Paper>
 
-        {/* 3. Sleek Cockpit Tab Navigation Bar (Mobile / Drawer only to avoid duplicating left sidebar on desktop) */}
         {/* 3. Unified 6-Hub Navigation Bar (Desktop & Mobile) */}
         <Paper
           className="neo-convex"
@@ -613,10 +612,10 @@ export default function TripDetailsPage() {
 
             {/* Top Row: Tactical Navigation Map + Route Timeline Side-by-Side */}
             <Grid container spacing={2.5}>
-              {/* Left Column: Interactive Map Viewport with Telemetry HUD */}
+              {/* Left Column: Interactive Map Preview */}
               <Grid size={{ xs: 12, lg: 7 }}>
                 <Paper
-                  className="glass-panel neo-convex"
+                  className="neo-convex"
                   sx={{
                     position: "relative",
                     borderRadius: 2.5,
@@ -645,7 +644,7 @@ export default function TripDetailsPage() {
                     <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                       <TwoWheelerIcon sx={{ color: isDark ? "#bef264" : "#059669", fontSize: 18 }} />
                       <Typography variant="subtitle2" sx={{ fontFamily: '"Outfit", sans-serif', fontWeight: 800, color: "text.primary", fontSize: "0.85rem" }}>
-                        Tactical Navigation Display
+                        Route Map
                       </Typography>
                     </Stack>
                     <Button
@@ -659,7 +658,7 @@ export default function TripDetailsPage() {
                         textTransform: "uppercase",
                       }}
                     >
-                      Manage Waypoints →
+                      Edit Route →
                     </Button>
                   </Stack>
 
@@ -718,7 +717,7 @@ export default function TripDetailsPage() {
               {/* Right Column: Route Timeline Card Directly Next to Map */}
               <Grid size={{ xs: 12, lg: 5 }}>
                 <Paper
-                  className="glass-panel neo-convex"
+                  className="neo-convex"
                   sx={{
                     p: 2.2,
                     borderRadius: 2.5,
@@ -780,7 +779,7 @@ export default function TripDetailsPage() {
                   {stops.length === 0 ? (
                     <Box sx={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", p: 3, textAlign: "center" }}>
                       <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                        No waypoints mapped yet. Add starting point and stops in the Itinerary tab.
+                        No stops added yet. Add your start point and stops in the Route tab.
                       </Typography>
                     </Box>
                   ) : (
@@ -925,12 +924,12 @@ export default function TripDetailsPage() {
               </Grid>
             </Grid>
 
-            {/* Bottom Row: 4-Column Expedition Telemetry Bento Grid */}
+            {/* Bottom Row: 4-Column Trip Summary Bento Grid */}
             <Grid container spacing={2.5}>
               {/* 1. Readiness Health Score Card */}
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                 <Paper
-                  className="glass-panel neo-convex"
+                  className="neo-convex"
                   sx={{
                     p: 2.2,
                     borderRadius: 2.5,
@@ -948,7 +947,7 @@ export default function TripDetailsPage() {
                       className="font-mono"
                       sx={{ color: "text.secondary", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", mb: 1.5 }}
                     >
-                      Expedition Readiness
+                      Trip Readiness
                     </Typography>
 
                     <Stack direction="row" spacing={1.8} sx={{ alignItems: "center", mb: 1.5 }}>
@@ -982,8 +981,8 @@ export default function TripDetailsPage() {
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="body2" sx={{ color: "text.primary", fontWeight: 600, fontSize: "0.78rem", lineHeight: 1.3 }}>
                           {overallReadinessScore === 100
-                            ? "All mission checklists nominal."
-                            : "Pending pre-ride items."}
+                            ? "All readiness checks passed."
+                            : "Items left before you ride."}
                         </Typography>
                         <Button
                           size="small"
@@ -1021,7 +1020,7 @@ export default function TripDetailsPage() {
               {/* 2. Fuel & Expense Budget Card */}
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                 <Paper
-                  className="glass-panel neo-convex"
+                  className="neo-convex"
                   sx={{
                     p: 2.2,
                     borderRadius: 2.5,
@@ -1130,7 +1129,7 @@ export default function TripDetailsPage() {
               {/* 3. Upcoming Stay Card */}
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                 <Paper
-                  className="glass-panel neo-convex"
+                  className="neo-convex"
                   sx={{
                     p: 2.2,
                     borderRadius: 2.5,
@@ -1194,15 +1193,15 @@ export default function TripDetailsPage() {
                       "&:hover": { bgcolor: isDark ? "#27272a" : "#E2E8F0" },
                     }}
                   >
-                    {nextStay ? "View All Lodging →" : "+ Add Stay Details"}
+                    {nextStay ? "View All Stays →" : "+ Add Stay Details"}
                   </Button>
                 </Paper>
               </Grid>
 
-              {/* 4. Critical Gear Checklist Card */}
+              {/* 4. Packing Checklist Card */}
               <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                 <Paper
-                  className="glass-panel neo-convex"
+                  className="neo-convex"
                   sx={{
                     p: 2.2,
                     borderRadius: 2.5,
@@ -1221,7 +1220,7 @@ export default function TripDetailsPage() {
                         className="font-mono"
                         sx={{ color: "text.secondary", fontSize: "0.68rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" }}
                       >
-                        Critical Gear
+                        Packing Checklist
                       </Typography>
                       <Button
                         size="small"
@@ -1320,7 +1319,7 @@ export default function TripDetailsPage() {
               {/* Left Column: Route Map */}
               <Grid size={{ xs: 12, lg: 6.5 }}>
                 <Paper
-                  className="glass-panel neo-convex"
+                  className="neo-convex"
                   sx={{
                     height: { xs: 420, lg: 680 },
                     borderRadius: 2.5,
