@@ -1,17 +1,9 @@
 import AddIcon from "@mui/icons-material/Add";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import DashboardIcon from "@mui/icons-material/Dashboard";
-import DescriptionIcon from "@mui/icons-material/Description";
 import ExploreIcon from "@mui/icons-material/Explore";
-import HotelIcon from "@mui/icons-material/Hotel";
-import MapIcon from "@mui/icons-material/Map";
 import MenuIcon from "@mui/icons-material/Menu";
-import PaymentsIcon from "@mui/icons-material/Payments";
-import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
-import ShieldIcon from "@mui/icons-material/Shield";
-import SpeedIcon from "@mui/icons-material/Speed";
-import TaskAltIcon from "@mui/icons-material/TaskAlt";
+import SettingsIcon from "@mui/icons-material/Settings";
 import TwoWheelerIcon from "@mui/icons-material/TwoWheeler";
 import {
   Box,
@@ -31,14 +23,14 @@ import {
   useTheme,
 } from "@mui/material";
 import { useEffect, useState } from "react";
-import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { UserMenu } from "@/features/auth";
 import { GlobalCopilotDrawer } from "@/features/copilot";
 import { useTrips } from "@/features/trips";
 import { ThemeToggle } from "@/shared/components";
 
-const SIDEBAR_WIDTH = 230;
+const SIDEBAR_WIDTH = 224;
 
 export default function MainLayout() {
   const theme = useTheme();
@@ -46,26 +38,16 @@ export default function MainLayout() {
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const location = useLocation();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const { data: trips = [] } = useTrips();
   const activeTrip = trips.find((t) => t.status === "Active");
-  
-  // Track last active / viewed trip
-  const [lastActiveTripId, setLastActiveTripId] = useState<string | null>(() => {
-    return localStorage.getItem("last_active_trip_id");
-  });
 
-  // Detect if we are inside a trip cockpit or edit page (/trips/:id or /trips/:id/edit where id != 'new')
+  // Detect if we are inside a trip page (/trips/:id or /trips/:id/edit where id != 'new')
   const tripPathMatch = location.pathname.match(/^\/trips\/([^/]+)(?:\/edit)?$/);
   const currentTripId =
     tripPathMatch && tripPathMatch[1] !== "new" ? tripPathMatch[1] : null;
   const currentTrip = currentTripId ? trips.find((t) => t.id === currentTripId) : null;
-
-  if (currentTripId && currentTripId !== lastActiveTripId) {
-    setLastActiveTripId(currentTripId);
-  }
 
   useEffect(() => {
     if (currentTripId) {
@@ -73,42 +55,18 @@ export default function MainLayout() {
     }
   }, [currentTripId]);
 
-  const targetCockpitTripId = currentTripId || lastActiveTripId || activeTrip?.id || trips[0]?.id;
-  const targetCockpitTrip = trips.find((t) => t.id === targetCockpitTripId);
-
-  // Global Navigation items
+  // Consistent, calm global navigation — in-trip sections live solely in TripDetailsPage's 6 hub tabs.
   const globalNavItems = [
-    { label: "Dashboard", path: "/dashboard", icon: <DashboardIcon fontSize="small" /> },
+    { label: "Home", path: "/dashboard", icon: <DashboardIcon fontSize="small" /> },
+    {
+      label: "Trips",
+      path: "/trips",
+      icon: <ExploreIcon fontSize="small" />,
+      badge: activeTrip ? "Live" : undefined,
+    },
     { label: "AI Copilot", path: "/copilot", icon: <AutoAwesomeIcon fontSize="small" /> },
-    { label: "Expeditions", path: "/trips", icon: <ExploreIcon fontSize="small" /> },
-    ...(targetCockpitTripId
-      ? [
-          {
-            label: "Cockpit",
-            path: `/trips/${targetCockpitTripId}`,
-            icon: <SpeedIcon fontSize="small" />,
-            badge: targetCockpitTrip?.status === "Active" ? "LIVE" : undefined,
-          },
-        ]
-      : []),
+    { label: "Settings", path: "/settings", icon: <SettingsIcon fontSize="small" /> },
   ];
-
-  // Contextual Trip Navigation sub-items when inside a trip
-  const currentTab = searchParams.get("tab") || "overview";
-  const tripSubNavItems = currentTripId
-    ? [
-        { label: "Overview", tab: "overview", icon: <SpeedIcon fontSize="small" /> },
-        { label: "Readiness Checks", tab: "readiness", icon: <TaskAltIcon fontSize="small" /> },
-        { label: "Itinerary", tab: "itinerary", icon: <MapIcon fontSize="small" /> },
-        { label: "Lodging", tab: "accommodation", icon: <HotelIcon fontSize="small" /> },
-        { label: "Budget & Fuel", tab: "budget", icon: <PaymentsIcon fontSize="small" /> },
-        { label: "Gear Checklist", tab: "checklist", icon: <TaskAltIcon fontSize="small" /> },
-        { label: "Permits & Docs", tab: "documents", icon: <DescriptionIcon fontSize="small" /> },
-        { label: "Safety ICE", tab: "contacts", icon: <ShieldIcon fontSize="small" /> },
-        { label: "Debrief Summary", tab: "summary", icon: <DescriptionIcon fontSize="small" /> },
-        { label: "Memories Journal", tab: "memories", icon: <PhotoLibraryIcon fontSize="small" /> },
-      ]
-    : [];
 
   const handleDrawerToggle = () => {
     setMobileOpen((prev) => !prev);
@@ -129,7 +87,15 @@ export default function MainLayout() {
     >
       {/* Brand Header */}
       <Box sx={{ mb: 2.5, px: 0.5 }}>
-        <Stack direction="row" spacing={1.2} sx={{ alignItems: "center" }}>
+        <Stack
+          direction="row"
+          spacing={1.2}
+          onClick={() => {
+            if (isMobile) setMobileOpen(false);
+            navigate("/dashboard");
+          }}
+          sx={{ alignItems: "center", cursor: "pointer" }}
+        >
           <Box
             sx={{
               width: 32,
@@ -141,9 +107,6 @@ export default function MainLayout() {
               alignItems: "center",
               justifyContent: "center",
               color: isDark ? "#818cf8" : "#2563eb",
-              boxShadow: isDark
-                ? "0 0 10px rgba(99, 102, 241, 0.25)"
-                : "0 0 10px rgba(37, 99, 235, 0.15)",
             }}
           >
             <TwoWheelerIcon sx={{ fontSize: 18 }} />
@@ -163,290 +126,127 @@ export default function MainLayout() {
               RidePlanner
             </Typography>
             <Typography
-              className="font-mono"
               variant="caption"
               sx={{
-                color: isDark ? "#94a3b8" : "#64748b",
-                fontSize: "0.62rem",
-                fontWeight: 700,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
+                color: "text.secondary",
+                fontSize: "0.66rem",
+                fontWeight: 500,
               }}
             >
-              v1.0 Technical
+              Road Trip Planner
             </Typography>
           </Box>
         </Stack>
       </Box>
 
-      {/* Contextual Trip Header OR Global New Mission Button */}
-      {currentTrip ? (
-        <Box sx={{ mb: 2 }}>
-          <Button
-            fullWidth
-            size="small"
-            startIcon={<ArrowBackIcon sx={{ fontSize: 14 }} />}
-            onClick={() => {
-              if (isMobile) setMobileOpen(false);
-              navigate("/trips");
-            }}
-            sx={{
-              mb: 1.5,
-              py: 0.6,
-              color: isDark ? "#94a3b8" : "#64748b",
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: "0.65rem",
-              fontWeight: 700,
-              justifyContent: "flex-start",
-              textTransform: "uppercase",
-              "&:hover": {
-                color: isDark ? "#ffffff" : "#090d16",
-                bgcolor: isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(0, 0, 0, 0.04)",
-              },
-            }}
-          >
-            All Expeditions
-          </Button>
+      {/* Primary Action */}
+      <Box sx={{ mb: 2 }}>
+        <Button
+          fullWidth
+          variant="contained"
+          onClick={() => {
+            if (isMobile) setMobileOpen(false);
+            navigate("/trips/new");
+          }}
+          startIcon={<AddIcon sx={{ fontSize: 17 }} />}
+          sx={{
+            py: 0.9,
+            borderRadius: 1.75,
+            bgcolor: "primary.main",
+            color: "#ffffff",
+            fontWeight: 700,
+            fontSize: "0.8rem",
+            textTransform: "none",
+            "&:hover": {
+              bgcolor: "primary.dark",
+            },
+          }}
+        >
+          New Trip
+        </Button>
+      </Box>
 
-          <Box
-            className="neo-inset"
-            sx={{
-              p: 1.2,
-              borderRadius: 1.5,
-              bgcolor: isDark ? "#141313" : "#EEF1FA",
-              border: isDark
-                ? "1px solid rgba(99, 102, 241, 0.25)"
-                : "1px solid rgba(37, 99, 235, 0.25)",
-            }}
-          >
-            <Stack direction="row" spacing={0.8} sx={{ alignItems: "center", mb: 0.4 }}>
-              <Box
-                className="pulse-telemetry glow-acid"
-                sx={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: "50%",
-                  bgcolor: currentTrip.status === "Active"
-                    ? (isDark ? "#bef264" : "#059669")
-                    : (isDark ? "#818cf8" : "#2563eb"),
+      {/* Global Navigation */}
+      <List sx={{ flexGrow: 1, p: 0, overflowY: "auto" }}>
+        {globalNavItems.map((item) => {
+          const active =
+            item.path === "/dashboard"
+              ? location.pathname === "/dashboard" || location.pathname === "/"
+              : item.path === "/trips"
+                ? location.pathname.startsWith("/trips") && location.pathname !== "/trips/new"
+                : location.pathname.startsWith(item.path);
+
+          return (
+            <ListItem key={item.path} disablePadding sx={{ mb: 0.6 }}>
+              <ListItemButton
+                onClick={() => {
+                  if (isMobile) setMobileOpen(false);
+                  navigate(item.path);
                 }}
-              />
-              <Typography
-                className="font-mono"
+                selected={active}
                 sx={{
-                  fontSize: "0.6rem",
-                  fontWeight: 800,
-                  color: currentTrip.status === "Active"
-                    ? (isDark ? "#bef264" : "#059669")
-                    : (isDark ? "#818cf8" : "#2563eb"),
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
+                  borderRadius: 1.5,
+                  py: 0.95,
+                  px: 1.4,
+                  bgcolor: active ? (isDark ? "#201f1f" : "#EEF2FF") : "transparent",
+                  color: active ? (isDark ? "#a5b4fc" : "#2563eb") : "text.secondary",
+                  borderRight: active
+                    ? `3px solid ${isDark ? "#6366f1" : "#2563eb"}`
+                    : "3px solid transparent",
+                  transition: "all 0.15s ease",
+                  "&:hover": {
+                    bgcolor: active
+                      ? isDark ? "#201f1f" : "#EEF2FF"
+                      : isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(37, 99, 235, 0.04)",
+                    color: "text.primary",
+                  },
+                  "&.Mui-selected": {
+                    bgcolor: isDark ? "#201f1f" : "#EEF2FF",
+                    color: isDark ? "#a5b4fc" : "#2563eb",
+                  },
                 }}
               >
-                {currentTrip.status}
-              </Typography>
-            </Stack>
-            <Typography
-              variant="body2"
-              sx={{
-                color: "text.primary",
-                fontWeight: 800,
-                fontSize: "0.78rem",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {currentTrip.name}
-            </Typography>
-          </Box>
-        </Box>
-      ) : (
-        <Box sx={{ mb: 2 }}>
-          <Button
-            fullWidth
-            variant="outlined"
-            onClick={() => {
-              if (isMobile) setMobileOpen(false);
-              navigate("/trips/new");
-            }}
-            startIcon={<AddIcon sx={{ fontSize: 16 }} />}
-            sx={{
-              py: 0.9,
-              bgcolor: "rgba(99, 102, 241, 0.08)",
-              borderColor: "#6366f1",
-              color: "#818cf8",
-              fontWeight: 800,
-              letterSpacing: "0.06em",
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: "0.72rem",
-              textTransform: "uppercase",
-              boxShadow: "0 0 14px rgba(99, 102, 241, 0.2)",
-              "&:hover": {
-                bgcolor: "#6366f1",
-                borderColor: "#6366f1",
-                color: "#ffffff",
-              },
-            }}
-          >
-            New Expedition
-          </Button>
-        </Box>
-      )}
-
-      {/* Navigation List: Contextual Trip Tabs OR Global Navigation */}
-      <List sx={{ flexGrow: 1, p: 0, overflowY: "auto" }}>
-        {currentTripId
-          ? tripSubNavItems.map((item) => {
-              const active = currentTab === item.tab;
-              return (
-                <ListItem key={item.tab} disablePadding sx={{ mb: 0.5 }}>
-                  <ListItemButton
-                    onClick={() => {
-                      if (isMobile) setMobileOpen(false);
-                      navigate(`/trips/${currentTripId}?tab=${item.tab}`);
-                    }}
-                    selected={active}
-                    sx={{
-                      borderRadius: 1.5,
-                      py: 0.8,
-                      px: 1.2,
-                      bgcolor: active ? (isDark ? "#201f1f" : "#EEF2FF") : "transparent",
-                      color: active ? (isDark ? "#818cf8" : "#2563eb") : (isDark ? "#94a3b8" : "#475569"),
-                      borderRight: active
-                        ? `3px solid ${isDark ? "#6366f1" : "#2563eb"}`
-                        : "3px solid transparent",
-                      transition: "all 0.15s ease",
-                      "&:hover": {
-                        bgcolor: active
-                          ? (isDark ? "#201f1f" : "#EEF2FF")
-                          : (isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(37, 99, 235, 0.04)"),
-                        color: isDark ? "#ffffff" : "#090d16",
-                        "& .MuiListItemIcon-root": { color: isDark ? "#818cf8" : "#2563eb" },
-                      },
-                      "&.Mui-selected": {
-                        bgcolor: isDark ? "#201f1f" : "#EEF2FF",
-                        color: isDark ? "#818cf8" : "#2563eb",
-                        "& .MuiListItemIcon-root": { color: isDark ? "#818cf8" : "#2563eb" },
-                      },
-                    }}
-                  >
-                    <ListItemIcon
+                <ListItemIcon
+                  sx={{
+                    minWidth: 32,
+                    color: active ? (isDark ? "#818cf8" : "#2563eb") : "text.secondary",
+                  }}
+                >
+                  {item.icon}
+                </ListItemIcon>
+                <ListItemText
+                  primary={
+                    <Typography
                       sx={{
-                        minWidth: 28,
-                        color: active
-                          ? (isDark ? "#818cf8" : "#2563eb")
-                          : (isDark ? "#71717a" : "#94a3b8"),
+                        fontSize: "0.85rem",
+                        fontWeight: active ? 700 : 500,
                       }}
                     >
-                      {item.icon}
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={
-                        <Typography
-                          className="font-mono"
-                          sx={{
-                            fontSize: "0.7rem",
-                            fontWeight: active ? 800 : 600,
-                            letterSpacing: "0.04em",
-                          }}
-                        >
-                          {item.label}
-                        </Typography>
-                      }
-                    />
-                  </ListItemButton>
-                </ListItem>
-              );
-            })
-          : globalNavItems.map((item) => {
-              const active =
-                item.path === "/dashboard"
-                  ? location.pathname === "/dashboard" || location.pathname === "/"
-                  : item.path === "/trips"
-                  ? location.pathname === "/trips" || location.pathname === "/trips/new"
-                  : location.pathname.startsWith(item.path);
-
-              return (
-                <ListItem key={item.path} disablePadding sx={{ mb: 0.8 }}>
-                  <ListItemButton
-                    onClick={() => {
-                      if (isMobile) setMobileOpen(false);
-                      navigate(item.path);
-                    }}
-                    selected={active}
+                      {item.label}
+                    </Typography>
+                  }
+                />
+                {item.badge && (
+                  <Chip
+                    label={item.badge}
+                    size="small"
                     sx={{
-                      borderRadius: 1.5,
-                      py: 1,
-                      px: 1.5,
-                      bgcolor: active ? (isDark ? "#201f1f" : "#EEF2FF") : "transparent",
-                      color: active ? (isDark ? "#818cf8" : "#2563eb") : (isDark ? "#a1a1aa" : "#475569"),
-                      borderRight: active
-                        ? `3px solid ${isDark ? "#6366f1" : "#2563eb"}`
-                        : "3px solid transparent",
-                      transition: "all 0.15s ease",
-                      "&:hover": {
-                        bgcolor: active
-                          ? (isDark ? "#201f1f" : "#EEF2FF")
-                          : (isDark ? "rgba(255, 255, 255, 0.04)" : "rgba(37, 99, 235, 0.04)"),
-                        color: isDark ? "#ffffff" : "#090d16",
-                        "& .MuiListItemIcon-root": { color: isDark ? "#818cf8" : "#2563eb" },
-                      },
-                      "&.Mui-selected": {
-                        bgcolor: isDark ? "#201f1f" : "#EEF2FF",
-                        color: isDark ? "#818cf8" : "#2563eb",
-                        "& .MuiListItemIcon-root": { color: isDark ? "#818cf8" : "#2563eb" },
-                      },
+                      height: 18,
+                      fontSize: "0.6rem",
+                      fontWeight: 700,
+                      bgcolor: isDark ? "rgba(190, 242, 100, 0.16)" : "rgba(5, 150, 105, 0.12)",
+                      color: isDark ? "#bef264" : "#059669",
                     }}
-                  >
-                    <ListItemIcon
-                      sx={{
-                        minWidth: 30,
-                        color: active
-                          ? (isDark ? "#818cf8" : "#2563eb")
-                          : (isDark ? "#71717a" : "#94a3b8"),
-                      }}
-                    >
-                      {item.icon}
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={
-                        <Typography
-                          className="font-mono"
-                          sx={{
-                            fontSize: "0.72rem",
-                            fontWeight: active ? 800 : 600,
-                            letterSpacing: "0.06em",
-                            textTransform: "uppercase",
-                          }}
-                        >
-                          {item.label}
-                        </Typography>
-                      }
-                    />
-                    {item.badge && (
-                      <Chip
-                        label={item.badge}
-                        size="small"
-                        sx={{
-                          height: 16,
-                          fontSize: "0.55rem",
-                          fontWeight: 800,
-                          bgcolor: isDark ? "rgba(190, 242, 100, 0.15)" : "rgba(5, 150, 105, 0.12)",
-                          color: isDark ? "#bef264" : "#059669",
-                          border: isDark ? "1px solid rgba(190, 242, 100, 0.3)" : "1px solid rgba(5, 150, 105, 0.3)",
-                          borderRadius: 1,
-                        }}
-                      />
-                    )}
-                  </ListItemButton>
-                </ListItem>
-              );
-            })}
+                  />
+                )}
+              </ListItemButton>
+            </ListItem>
+          );
+        })}
       </List>
 
-      {/* Active Trip Telemetry Bar when on global pages */}
-      {!currentTripId && activeTrip && (
+      {/* Active Trip Quick Jump */}
+      {activeTrip && currentTripId !== activeTrip.id && (
         <Box
           onClick={() => {
             if (isMobile) setMobileOpen(false);
@@ -454,20 +254,21 @@ export default function MainLayout() {
           }}
           sx={{
             mb: 1.5,
-            p: 1.2,
-            borderRadius: 1.5,
-            bgcolor: isDark ? "#141313" : "#EEF1FA",
-            border: isDark ? "1px solid rgba(190, 242, 100, 0.25)" : "1px solid rgba(5, 150, 105, 0.25)",
+            p: 1.25,
+            borderRadius: 1.75,
+            bgcolor: isDark ? "rgba(190, 242, 100, 0.06)" : "rgba(5, 150, 105, 0.06)",
+            border: "1px solid",
+            borderColor: isDark ? "rgba(190, 242, 100, 0.25)" : "rgba(5, 150, 105, 0.25)",
             cursor: "pointer",
-            transition: "all 0.2s ease",
+            transition: "border-color 0.2s ease",
             "&:hover": {
               borderColor: isDark ? "#bef264" : "#059669",
             },
           }}
         >
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.3 }}>
+          <Stack direction="row" spacing={0.8} sx={{ alignItems: "center", mb: 0.25 }}>
             <Box
-              className="pulse-telemetry glow-acid"
+              className="pulse-telemetry"
               sx={{
                 width: 6,
                 height: 6,
@@ -476,16 +277,15 @@ export default function MainLayout() {
               }}
             />
             <Typography
-              className="font-mono"
-              variant="caption"
               sx={{
                 color: isDark ? "#bef264" : "#059669",
-                fontWeight: 800,
-                fontSize: "0.62rem",
+                fontWeight: 700,
+                fontSize: "0.64rem",
                 letterSpacing: "0.04em",
+                textTransform: "uppercase",
               }}
             >
-              ACTIVE EXPEDITION
+              On the Road
             </Typography>
           </Stack>
           <Typography
@@ -493,7 +293,7 @@ export default function MainLayout() {
             sx={{
               color: "text.primary",
               fontWeight: 700,
-              fontSize: "0.76rem",
+              fontSize: "0.8rem",
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -504,14 +304,12 @@ export default function MainLayout() {
         </Box>
       )}
 
-      {/* Theme Switcher Pill in Sidebar */}
       <Box sx={{ mb: 1.5, display: "flex", justifyContent: "center" }}>
         <ThemeToggle size="small" />
       </Box>
 
       <Divider sx={{ mb: 1.5, borderColor: "divider" }} />
 
-      {/* Bottom Profile Widget */}
       <UserMenu />
     </Box>
   );
@@ -588,7 +386,7 @@ export default function MainLayout() {
               bgcolor: isDark ? "#18181b" : "#FFFFFF",
             }}
           >
-            <IconButton onClick={handleDrawerToggle} sx={{ color: "text.primary" }}>
+            <IconButton onClick={handleDrawerToggle} aria-label="Open navigation menu" sx={{ color: "text.primary" }}>
               <MenuIcon />
             </IconButton>
 
@@ -609,7 +407,7 @@ export default function MainLayout() {
 
             <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
               <ThemeToggle size="small" />
-              <IconButton onClick={() => navigate("/trips/new")} sx={{ color: isDark ? "#818cf8" : "#2563eb" }}>
+              <IconButton onClick={() => navigate("/trips/new")} aria-label="Create new trip" sx={{ color: isDark ? "#818cf8" : "#2563eb" }}>
                 <AddIcon />
               </IconButton>
             </Stack>
