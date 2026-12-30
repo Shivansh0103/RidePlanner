@@ -33,11 +33,13 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AccommodationsSection, useAccommodations } from "@/features/accommodations";
 import { BudgetSection, useTripBudget } from "@/features/budget";
 import { type ChecklistItem, useToggleChecklistItem, useTripChecklist } from "@/features/checklist";
+import { useEmergencyContacts } from "@/features/contacts";
 import { useProfile } from "@/features/profile";
 import { useTripReadiness } from "@/features/readiness";
 import {
   downsampleRoutePath,
   ElevationProfileChart,
+  formatElevationValue,
   OverviewConditionsStrip,
   PlacePhotoBanner,
   PlacePhotoGalleryDialog,
@@ -62,8 +64,12 @@ import {
 import { ErrorState } from "@/shared/ui";
 import { formatCurrency, formatDate } from "@/shared/utils";
 
+import ActiveTripTodayBar from "../components/hubs/ActiveTripTodayBar";
+import GettingStartedStrip from "../components/hubs/GettingStartedStrip";
 import JournalHub from "../components/hubs/JournalHub";
+import MobileTripQuickBar from "../components/hubs/MobileTripQuickBar";
 import PrepareHub from "../components/hubs/PrepareHub";
+import RouteConditionsDrawer from "../components/hubs/RouteConditionsDrawer";
 import TripDetailsSkeleton from "../components/TripDetailsSkeleton";
 import {
   buildTripTabParams,
@@ -86,6 +92,7 @@ export default function TripDetailsPage() {
   const { data: checklist } = useTripChecklist(tripId ?? "");
   const { data: accommodations = [] } = useAccommodations(tripId ?? "");
   const { data: readinessData } = useTripReadiness(tripId ?? "");
+  const { data: emergencyContacts = [] } = useEmergencyContacts(tripId ?? "");
   const { data: profile } = useProfile();
 
   const startTripMutation = useStartTrip();
@@ -180,6 +187,34 @@ export default function TripDetailsPage() {
     }
     return record;
   }, [elevationData]);
+
+  const primaryContact = useMemo(
+    () => emergencyContacts.find((c) => c.isPrimary) ?? emergencyContacts[0],
+    [emergencyContacts]
+  );
+
+  const weatherSummaryStats = useMemo(() => {
+    const available = weatherData?.items.filter((i) => i.source !== "Unavailable") ?? [];
+    const tempMin = available.reduce<number | null>(
+      (acc, d) => (d.tempMinC !== null ? (acc === null ? d.tempMinC : Math.min(acc, d.tempMinC)) : acc),
+      null
+    );
+    const tempMax = available.reduce<number | null>(
+      (acc, d) => (d.tempMaxC !== null ? (acc === null ? d.tempMaxC : Math.max(acc, d.tempMaxC)) : acc),
+      null
+    );
+    const hazardCount = available.reduce((sum, d) => sum + d.hazards.length, 0);
+    const tempSummary =
+      tempMin !== null || tempMax !== null
+        ? `${tempMin !== null ? Math.round(tempMin) : "—"}° – ${tempMax !== null ? Math.round(tempMax) : "—"}°C`
+        : null;
+    return { tempSummary, hazardCount, hasWeather: available.length > 0 };
+  }, [weatherData]);
+
+  const peakMeters = elevationData?.isAvailable ? elevationData.maxElevationMeters : null;
+  const peakElevationText =
+    peakMeters !== null ? formatElevationValue(peakMeters, distanceUnit) : null;
+  const hasAmsRisk = peakMeters !== null && peakMeters >= 3000;
 
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
@@ -286,7 +321,13 @@ export default function TripDetailsPage() {
   const checklistItems = allChecklistItems.slice(0, 4);
 
   return (
-    <Box sx={{ width: "100%", pb: 6 }} className="animate-fade-in">
+    <Box
+      sx={{
+        width: "100%",
+        pb: trip.status === "Active" ? { xs: 10, md: 6 } : 6,
+      }}
+      className="animate-fade-in"
+    >
       <Stack spacing={2.5}>
         {/* 1. Breadcrumbs Navigation */}
         <BreadcrumbsBar
@@ -540,6 +581,27 @@ export default function TripDetailsPage() {
         {/* Tab 0: Authentic Stitch Overview Bento Grid */}
         {activeTab === "overview" && (
           <Stack spacing={2.5} role="tabpanel">
+            {trip.status === "Active" && (
+              <ActiveTripTodayBar
+                stops={stops}
+                primaryContact={primaryContact}
+                hazardCount={weatherSummaryStats.hazardCount}
+                onOpenRoute={() => setSearchParams(buildTripTabParams("route"))}
+                onOpenBudget={() => setSearchParams(buildTripTabParams("budget"))}
+                onOpenMemories={() => setSearchParams(buildTripTabParams("journal", "memories"))}
+                onOpenContacts={() => setSearchParams(buildTripTabParams("prepare", "contacts"))}
+              />
+            )}
+
+            {stops.length === 0 && (
+              <GettingStartedStrip
+                onAddStops={() => setSearchParams(buildTripTabParams("route"))}
+                onPlanWithAi={() => navigate("/copilot")}
+                onOpenStays={() => setSearchParams(buildTripTabParams("stays"))}
+                onOpenChecklist={() => setSearchParams(buildTripTabParams("prepare", "checklist"))}
+              />
+            )}
+
             <OverviewConditionsStrip
               weather={weatherData}
               elevation={elevationData}
@@ -1255,67 +1317,58 @@ export default function TripDetailsPage() {
 
             {/* Side-by-Side Map & Itinerary List */}
             <Grid container spacing={2.5} sx={{ alignItems: "stretch" }}>
-              {/* Left Column: Tactical Map + Elevation Profile */}
+              {/* Left Column: Route Map */}
               <Grid size={{ xs: 12, lg: 6.5 }}>
-                <Stack spacing={2}>
-                  <Paper
-                    className="glass-panel neo-convex"
-                    sx={{
-                      height: { xs: 420, lg: 500 },
-                      borderRadius: 2.5,
-                      overflow: "hidden",
-                      border: "1px solid",
-                      borderColor: "divider",
-                      bgcolor: "background.paper",
-                    }}
-                  >
-                    <RouteMap
-                      stops={mapStops}
-                      selectedStopId={selectedStopId}
-                      onStopSelect={setSelectedStopId}
-                      showControls
-                      showStopPopover
-                      dayFilter={itineraryDayFilter}
-                      onDayFilterChange={setItineraryDayFilter}
-                      weatherByStopId={weatherByStopId}
-                      elevationByStopId={elevationByStopId}
-                      elevationCursor={elevationCursor}
-                      distanceUnit={distanceUnit}
-                      renderStopPhoto={(stop) =>
-                        stop.placeId ? (
-                          <PlacePhotoThumbnail
-                            placeId={stop.placeId}
-                            alt={stop.name ?? "Stop"}
-                            size="100%"
-                            height={112}
-                            borderRadius={0}
-                            maxWidth={400}
-                            showAttribution
-                            lazy={false}
-                            onClick={() =>
-                              setGalleryTarget({
-                                placeId: stop.placeId!,
-                                title: stop.name ?? "Stop",
-                              })
-                            }
-                          />
-                        ) : null
-                      }
-                      onViewStopInTimeline={(id) => {
-                        setSelectedStopId(id);
-                        const el = document.getElementById(`timeline-stop-${id}`);
-                        el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                      }}
-                    />
-                  </Paper>
-
-                  <ElevationProfileChart
-                    elevation={elevationData}
-                    isLoading={isLoadingElevation}
+                <Paper
+                  className="glass-panel neo-convex"
+                  sx={{
+                    height: { xs: 420, lg: 680 },
+                    borderRadius: 2.5,
+                    overflow: "hidden",
+                    border: "1px solid",
+                    borderColor: "divider",
+                    bgcolor: "background.paper",
+                  }}
+                >
+                  <RouteMap
+                    stops={mapStops}
+                    selectedStopId={selectedStopId}
+                    onStopSelect={setSelectedStopId}
+                    showControls
+                    showStopPopover
+                    dayFilter={itineraryDayFilter}
+                    onDayFilterChange={setItineraryDayFilter}
+                    weatherByStopId={weatherByStopId}
+                    elevationByStopId={elevationByStopId}
+                    elevationCursor={elevationCursor}
                     distanceUnit={distanceUnit}
-                    onHoverPoint={setElevationCursor}
+                    renderStopPhoto={(stop) =>
+                      stop.placeId ? (
+                        <PlacePhotoThumbnail
+                          placeId={stop.placeId}
+                          alt={stop.name ?? "Stop"}
+                          size="100%"
+                          height={112}
+                          borderRadius={0}
+                          maxWidth={400}
+                          showAttribution
+                          lazy={false}
+                          onClick={() =>
+                            setGalleryTarget({
+                              placeId: stop.placeId!,
+                              title: stop.name ?? "Stop",
+                            })
+                          }
+                        />
+                      ) : null
+                    }
+                    onViewStopInTimeline={(id) => {
+                      setSelectedStopId(id);
+                      const el = document.getElementById(`timeline-stop-${id}`);
+                      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    }}
                   />
-                </Stack>
+                </Paper>
               </Grid>
 
               {/* Right Column: Waypoints List & Sequence */}
@@ -1334,17 +1387,36 @@ export default function TripDetailsPage() {
               </Grid>
             </Grid>
 
-            {/* Full Route Weather Matrix */}
-            <WeatherMatrixCard
-              weather={weatherData}
-              isLoading={isLoadingWeather}
-              dayByStopId={dayByStopId}
-              daySummaries={daySummaries}
-              dayFilter={itineraryDayFilter}
-              distanceUnit={distanceUnit}
-              selectedStopId={selectedStopId}
-              onStopSelect={setSelectedStopId}
-            />
+            {/* Progressively Disclosed Weather & Elevation Panel */}
+            <RouteConditionsDrawer
+              tempSummary={weatherSummaryStats.tempSummary}
+              peakElevationText={peakElevationText}
+              alertCount={weatherSummaryStats.hazardCount}
+              hasAmsRisk={hasAmsRisk}
+              hasData={
+                weatherSummaryStats.hasWeather ||
+                Boolean(elevationData?.isAvailable) ||
+                isLoadingWeather ||
+                isLoadingElevation
+              }
+            >
+              <WeatherMatrixCard
+                weather={weatherData}
+                isLoading={isLoadingWeather}
+                dayByStopId={dayByStopId}
+                daySummaries={daySummaries}
+                dayFilter={itineraryDayFilter}
+                distanceUnit={distanceUnit}
+                selectedStopId={selectedStopId}
+                onStopSelect={setSelectedStopId}
+              />
+              <ElevationProfileChart
+                elevation={elevationData}
+                isLoading={isLoadingElevation}
+                distanceUnit={distanceUnit}
+                onHoverPoint={setElevationCursor}
+              />
+            </RouteConditionsDrawer>
           </Stack>
         )}
 
@@ -1400,6 +1472,15 @@ export default function TripDetailsPage() {
         title={galleryTarget?.title ?? ""}
         onClose={() => setGalleryTarget(null)}
       />
+
+      {trip.status === "Active" && (
+        <MobileTripQuickBar
+          primaryContact={primaryContact}
+          onOpenRoute={() => setSearchParams(buildTripTabParams("route"))}
+          onOpenBudget={() => setSearchParams(buildTripTabParams("budget"))}
+          onOpenContacts={() => setSearchParams(buildTripTabParams("prepare", "contacts"))}
+        />
+      )}
     </Box>
   );
 }
