@@ -196,7 +196,7 @@ function TripListItemRow({
               "&:hover": { bgcolor: "primary.main", color: "#ffffff", borderColor: "primary.main" },
             }}
           >
-            Cockpit
+            Open Trip
           </Button>
 
           <IconButton

@@ -74,11 +74,11 @@ export default function HomePage() {
   const getPhaseText = (status?: string) => {
     switch (status) {
       case "Active":
-        return "EN ROUTE (LIVE)";
+        return "On the Road";
       case "Completed":
-        return "MISSION COMPLETED";
+        return "Completed";
       default:
-        return "ROUTE PLANNING";
+        return "Planning";
     }
   };
 
@@ -112,14 +112,13 @@ export default function HomePage() {
               lineHeight: 1.1,
             }}
           >
-            The Journal
+            Dashboard
           </Typography>
           <Typography
-            className="font-mono"
-            variant="caption"
-            sx={{ color: "text.secondary", fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}
+            variant="body2"
+            sx={{ color: "text.secondary", fontSize: "0.84rem", mt: 0.3 }}
           >
-            Motorcycle Expeditions & Field Telemetry Hub
+            Plan, route, and track your road trips
           </Typography>
         </Box>
 
@@ -158,7 +157,7 @@ export default function HomePage() {
               "&:hover": { bgcolor: "#4f46e5" },
             }}
           >
-            Plan New Expedition
+            Plan New Trip
           </Button>
         </Stack>
       </Stack>
@@ -183,7 +182,7 @@ export default function HomePage() {
             <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
               <Box>
                 <Typography className="font-mono" sx={{ color: "text.secondary", fontSize: "0.65rem", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-                  Total Expeditions
+                  Total Trips
                 </Typography>
                 <Typography className="font-mono" variant="h5" sx={{ fontWeight: 800, color: "text.primary", mt: 0.2 }}>
                   {trips.length}
@@ -216,7 +215,7 @@ export default function HomePage() {
                 <Stack direction="row" spacing={0.8} sx={{ alignItems: "center" }}>
                   <Box className="pulse-telemetry glow-acid" sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: isDark ? "#bef264" : "#059669" }} />
                   <Typography className="font-mono" sx={{ color: isDark ? "#bef264" : "#059669", fontSize: "0.65rem", fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-                    Active In Field
+                    On the Road
                   </Typography>
                 </Stack>
                 <Typography className="font-mono" variant="h5" sx={{ fontWeight: 800, color: isDark ? "#bef264" : "#059669", mt: 0.2 }}>
@@ -302,7 +301,7 @@ export default function HomePage() {
               <Box sx={{ position: "relative", zIndex: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: 2 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Chip
-                    label={spotlightTrip.status === "Active" ? "LIVE EXPEDITION" : "FEATURED SPOTLIGHT"}
+                    label={spotlightTrip.status === "Active" ? "On the Road" : "Featured Trip"}
                     size="small"
                     sx={{
                       bgcolor: spotlightTrip.status === "Active"
@@ -391,7 +390,7 @@ export default function HomePage() {
                   </Typography>
                 ) : (
                   <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic", fontSize: "0.82rem" }}>
-                    No mission description configured. Click "Open Cockpit" to manage waypoints and logistics.
+                    No description yet. Open this trip to add stops and details.
                   </Typography>
                 )}
               </Box>
@@ -401,16 +400,16 @@ export default function HomePage() {
                 <Grid container spacing={2} sx={{ alignItems: "center" }}>
                   <Grid size={{ xs: 4 }}>
                     <Typography className="font-mono" sx={{ color: "text.secondary", fontWeight: 700, letterSpacing: "0.06em", fontSize: "0.65rem", mb: 0.3 }}>
-                      LIFECYCLE STATUS
+                      STATUS
                     </Typography>
                     <Typography className="font-mono" sx={{ fontSize: "0.95rem", fontWeight: 800, color: spotlightTrip.status === "Active" ? (isDark ? "#bef264" : "#059669") : (isDark ? "#818cf8" : "#4f46e5") }}>
-                      {spotlightTrip.status.toUpperCase()}
+                      {spotlightTrip.status}
                     </Typography>
                   </Grid>
 
                   <Grid size={{ xs: 4 }}>
                     <Typography className="font-mono" sx={{ color: "text.secondary", fontWeight: 700, letterSpacing: "0.06em", fontSize: "0.65rem", mb: 0.3 }}>
-                      MISSION PHASE
+                      STAGE
                     </Typography>
                     <Typography className="font-mono" sx={{ fontSize: "0.88rem", fontWeight: 800, color: getPhaseColor(spotlightTrip.status) }}>
                       {getPhaseText(spotlightTrip.status)}
@@ -434,7 +433,7 @@ export default function HomePage() {
                         "&:hover": { bgcolor: "primary.dark" },
                       }}
                     >
-                      Open Cockpit
+                      Open Trip
                     </Button>
                   </Grid>
                 </Grid>
@@ -444,10 +443,10 @@ export default function HomePage() {
             <Paper className="neo-convex" sx={{ p: 5, borderRadius: 3, textAlign: "center", bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}>
               <TwoWheelerIcon sx={{ fontSize: 44, color: isDark ? "#818cf8" : "#4f46e5", mb: 1.5 }} />
               <Typography variant="h5" sx={{ fontWeight: 800, color: "text.primary", mb: 1 }}>
-                No Expeditions in Ledger
+                No trips yet
               </Typography>
               <Button variant="contained" onClick={() => navigate("/trips/new")} sx={{ mt: 1 }}>
-                Plan Your First Mission
+                Plan Your First Trip
               </Button>
             </Paper>
           )}
@@ -472,7 +471,7 @@ export default function HomePage() {
             <Box>
               <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 2 }}>
                 <Typography className="font-mono" sx={{ color: "text.secondary", fontSize: "0.68rem", fontWeight: 800, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-                  Expedition Readiness HUD
+                  Trip Readiness
                 </Typography>
                 <Chip
                   label={`${readiness?.scorePercentage ?? 0}% READY`}
@@ -527,7 +526,7 @@ export default function HomePage() {
             {/* Next Accommodation / Stay Preview */}
             <Box sx={{ pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
               <Typography className="font-mono" sx={{ color: "text.secondary", fontSize: "0.65rem", fontWeight: 700, mb: 1, textTransform: "uppercase" }}>
-                Next Lodging Stay
+                Next Stay
               </Typography>
               {accommodations.length > 0 ? (
                 <Box className="neo-inset" sx={{ p: 1.2, borderRadius: 1.5, bgcolor: isDark ? "#141313" : "#F8FAFC", border: "1px solid", borderColor: "divider" }}>
@@ -540,7 +539,7 @@ export default function HomePage() {
                 </Box>
               ) : (
                 <Typography variant="caption" sx={{ color: "text.secondary", fontStyle: "italic" }}>
-                  No lodging booked for this mission.
+                  No stay booked for this trip.
                 </Typography>
               )}
             </Box>
@@ -562,10 +561,10 @@ export default function HomePage() {
         <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", mb: 2.5 }}>
           <Box>
             <Typography variant="h6" sx={{ fontFamily: '"Outfit", sans-serif', fontWeight: 800, color: "text.primary" }}>
-              Recent Expeditions & Journeys
+              Recent Trips
             </Typography>
             <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              Your motorcycle adventure ledger ({trips.length} total logged)
+              Your saved road trips ({trips.length} total)
             </Typography>
           </Box>
 
@@ -581,14 +580,14 @@ export default function HomePage() {
               "&:hover": { color: isDark ? "#bef264" : "#059669" },
             }}
           >
-            View All Expeditions [{trips.length}] →
+            View All Trips →
           </Button>
         </Stack>
 
         {trips.length === 0 ? (
           <Box sx={{ py: 3, textAlign: "center" }}>
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              No past expedition records in your ledger.
+              No trips yet.
             </Typography>
           </Box>
         ) : (

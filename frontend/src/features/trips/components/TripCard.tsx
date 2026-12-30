@@ -334,7 +334,7 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
               },
             }}
           >
-            Open Cockpit
+            Open Trip
           </Button>
         </Box>
       </Box>
@@ -429,13 +429,13 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
                 variant="caption"
                 sx={{ color: "text.secondary", fontSize: "0.62rem", letterSpacing: "0.06em", textTransform: "uppercase", display: "block" }}
               >
-                Telemetry
+                Status
               </Typography>
               <Typography
                 className="font-mono"
                 sx={{ color: statusStyle.color, fontWeight: 800, fontSize: "0.88rem" }}
               >
-                {trip.status === "Active" ? "LIVE" : trip.status === "Completed" ? "LOGGED" : "READY"}
+                {trip.status === "Active" ? "On the Road" : trip.status === "Completed" ? "Completed" : "Planning"}
               </Typography>
             </Box>
           </Box>
@@ -501,7 +501,7 @@ export default function TripCard({ trip, onEdit, onDelete }: TripCardProps) {
           <ListItemIcon sx={{ color: "#f87171" }}>
             <DeleteIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Delete Expedition</ListItemText>
+          <ListItemText>Delete Trip</ListItemText>
         </MenuItem>
       </Menu>
     </Card>

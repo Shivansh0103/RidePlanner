@@ -176,7 +176,7 @@ export default function TripsPage() {
                     fontSize: { xs: "1.8rem", sm: "2.3rem" },
                   }}
                 >
-                  My Expeditions
+                  My Trips
                 </Typography>
                 <Box
                   className="neo-inset font-mono"
@@ -192,13 +192,12 @@ export default function TripsPage() {
                     borderColor: "divider",
                   }}
                 >
-                  {trips.length} Total Journeys
+                  {trips.length} {trips.length === 1 ? "Trip" : "Trips"}
                 </Box>
               </Stack>
 
               <Typography variant="body2" sx={{ color: "text.secondary", maxWidth: 650, lineHeight: 1.5, fontSize: "0.82rem" }}>
-                A definitive archive of your terrestrial operations. Monitor active routes, refine planned
-                trajectories, and review past performance data.
+                Manage active routes, refine upcoming plans, and revisit past trips.
               </Typography>
             </Box>
 
@@ -239,7 +238,7 @@ export default function TripsPage() {
                   "&:hover": { bgcolor: "#4f46e5" },
                 }}
               >
-                Plan New Expedition
+                New Trip
               </Button>
             </Stack>
           </Stack>
@@ -318,7 +317,7 @@ export default function TripsPage() {
             {/* Search Input */}
             <TextField
               size="small"
-              placeholder="Search expeditions..."
+              placeholder="Search trips..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               slotProps={{
@@ -476,8 +475,8 @@ export default function TripsPage() {
         {/* Trips List / Grid or Empty State */}
         {trips.length === 0 ? (
           <EmptyState
-            title="No expeditions in archive"
-            description="Initialize your journey ledger by creating your first motorcycle expedition route and itinerary."
+            title="No trips yet"
+            description="Start by creating your first road trip route and itinerary."
             action={
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "center" }}>
                 <Button
@@ -505,7 +504,7 @@ export default function TripsPage() {
                     letterSpacing: "0.06em",
                   }}
                 >
-                  Plan First Expedition
+                  Plan First Trip
                 </Button>
               </Stack>
             }
@@ -513,10 +512,10 @@ export default function TripsPage() {
         ) : filteredTrips.length === 0 ? (
           <Paper className="neo-convex" sx={{ p: 6, textAlign: "center", borderRadius: 3, bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}>
             <Typography variant="h6" sx={{ fontWeight: 800, color: "text.primary", mb: 0.5 }}>
-              No matching expeditions found
+              No matching trips found
             </Typography>
             <Typography variant="body2" sx={{ color: "text.secondary", mb: 3 }}>
-              Try adjusting your search filter criteria or search keyword.
+              Try adjusting your status filter or search keyword.
             </Typography>
             <Button
               variant="outlined"
@@ -546,9 +545,9 @@ export default function TripsPage() {
 
         <ConfirmDialog
           open={tripToDelete !== null}
-          title="Delete Trip Expedition"
+          title="Delete Trip"
           message={`Are you sure you want to permanently delete "${tripToDelete?.name}"? All associated itinerary stops, budget records, and checklists will be removed.`}
-          confirmText="Delete Expedition"
+          confirmText="Delete Trip"
           loading={deleteTripMutation.isPending}
           onClose={() => setTripToDelete(null)}
           onConfirm={handleConfirmDelete}
